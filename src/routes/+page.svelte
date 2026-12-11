@@ -19,16 +19,16 @@
     exportPresetAsJsonFile,
     parseImportedPresetFile
   } from '$lib/mg30/presetLibrary'
-  import { saveAdditionalInfo, saveGeneratedJsonOutput } from '$lib/ai/storage'
+  import {
+    loadGeneratedJsonOutput,
+    saveAdditionalInfo,
+    saveGeneratedJsonOutput
+  } from '$lib/ai/storage'
 
   let savedPresets = $state<SavedPreset[]>([])
   let selectedPresetId = $state('')
-  let presetNameInput = $state('starlift-clean')
+  let presetNameInput = $state(mg30Store.activePresetName || 'starlift-clean')
   let fileInputRef: HTMLInputElement | null = null
-
-  onMount(() => {
-    savedPresets = loadSavedPresets()
-  })
 
   const defaultJson: MG30FullConfig = {
     reorderMode: 'fast',
@@ -69,14 +69,39 @@
     }
   }
 
-  let jsonText = $state(JSON.stringify(defaultJson, null, 4))
+  function resolveInitialJsonText(): string {
+    if (mg30Store.activeConfig) {
+      return JSON.stringify(mg30Store.activeConfig, null, 4)
+    }
+    const stored = loadGeneratedJsonOutput().trim()
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored) as Record<string, unknown>
+        delete parsed.additionalInfo
+        delete parsed.presetName
+        if (isMG30FullConfigLike(parsed)) {
+          return JSON.stringify(parsed, null, 4)
+        }
+      } catch {
+        // Fall back to defaultJson
+      }
+    }
+    return JSON.stringify(defaultJson, null, 4)
+  }
+
+  let jsonText = $state(resolveInitialJsonText())
+
+  onMount(() => {
+    savedPresets = loadSavedPresets()
+  })
 
   let warningState = $derived.by(() => {
     const source = jsonText.trim()
     if (!source) {
       return {
         message: 'JSON is empty. Paste or type a valid MG-30 config to enable loading.',
-        level: 'error' as const
+        level: 'error' as const,
+        parsedConfig: null as MG30FullConfig | null
       }
     }
     try {
@@ -85,34 +110,46 @@
       if (issues.length > 0) {
         return {
           message: `JSON is valid, but MG-30 config has issues: ${formatValidationIssuesForDisplay(issues)}.`,
-          level: 'warning' as const
+          level: 'warning' as const,
+          parsedConfig: null as MG30FullConfig | null
         }
+      }
+      return {
+        message: null,
+        level: null,
+        parsedConfig: parsed as MG30FullConfig
       }
     } catch {
       return {
         message: 'Invalid JSON format. Continue editing until this warning disappears.',
-        level: 'error' as const
+        level: 'error' as const,
+        parsedConfig: null as MG30FullConfig | null
       }
     }
-    return { message: null, level: null }
+  })
+
+  // Keep shared store & AI Refine base config synced whenever editor JSON is valid
+  $effect(() => {
+    if (warningState.parsedConfig) {
+      mg30Store.setActivePreset(warningState.parsedConfig, presetNameInput)
+    }
   })
 
   let canLoadToDevice = $derived(mg30Store.isConnected && !warningState.message)
-
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
   async function handleLoadToDevice() {
-    if (!canLoadToDevice) return
+    if (!canLoadToDevice || !warningState.parsedConfig) return
     try {
-      const parsedConfig = JSON.parse(jsonText) as MG30FullConfig
+      const parsedConfig = warningState.parsedConfig
       mg30Store.appState = 'loading'
       const resetOk = await mg30Store.resetAllBypass()
       if (!resetOk) {
-        await mg30Store.loadConfig(parsedConfig)
+        await mg30Store.loadConfig(parsedConfig, presetNameInput)
       } else {
         await wait(600)
         mg30Store.status = MG30_MESSAGES.sendingToDevice
-        await mg30Store.loadConfig(parsedConfig)
+        await mg30Store.loadConfig(parsedConfig, presetNameInput)
       }
       mg30Store.status = MG30_MESSAGES.loadSuccess
       await wait(1500)
@@ -137,15 +174,52 @@
   }
 
   function handlePaste(event: ClipboardEvent) {
-    const pastedText = event.clipboardData?.getData('text')
-    if (pastedText) {
-      const formatted = formatPastedJsonIf(pastedText, isMG30FullConfigLike)
-      if (formatted) {
+    const pastedText = event.clipboardData?.getData('text') ?? ''
+    if (!pastedText) return
+
+    // 1. Check for fenced ```json``` block (e.g., pasted from Gemini/ChatGPT web chat)
+    const jsonFenceMatch = pastedText.match(/```(?:json)?\s*([\s\S]*?)```/i)
+    if (jsonFenceMatch) {
+      event.preventDefault()
+      const rawJson = jsonFenceMatch[1].trim()
+      const reasoning = pastedText.replace(jsonFenceMatch[0], '').trim()
+      try {
+        const parsedObj = JSON.parse(rawJson) as Record<string, unknown>
+        if (typeof parsedObj.presetName === 'string' && parsedObj.presetName.trim()) {
+          presetNameInput = parsedObj.presetName.trim()
+        }
+        const extractedInfo =
+          typeof parsedObj.additionalInfo === 'string' ? parsedObj.additionalInfo.trim() : ''
+        delete parsedObj.additionalInfo
+        delete parsedObj.presetName
+
+        const formatted = JSON.stringify(parsedObj, null, 4)
         jsonText = formatted
-        event.preventDefault()
-        return
+        saveGeneratedJsonOutput(formatted)
+
+        const combinedNotes = [reasoning, extractedInfo].filter(Boolean).join('\n\n')
+        if (combinedNotes) {
+          saveAdditionalInfo(combinedNotes)
+        }
+
+        mg30Store.status = combinedNotes
+          ? '✅ Extracted JSON & saved tone reasoning to AI Info'
+          : '✅ Extracted and formatted JSON from chat reply'
+      } catch {
+        jsonText = rawJson
+        mg30Store.status = '⚠ Extracted JSON block, check syntax warnings'
       }
+      return
     }
+
+    // 2. Otherwise format standard raw JSON pastes
+    const formatted = formatPastedJsonIf(pastedText, isMG30FullConfigLike)
+    if (formatted) {
+      jsonText = formatted
+      event.preventDefault()
+      return
+    }
+
     setTimeout(tryFormatEditorJson, 0)
   }
 
@@ -154,20 +228,21 @@
     if (!found) return
     presetNameInput = found.name
     jsonText = JSON.stringify(found.config, null, 4)
+    mg30Store.setActivePreset(found.config, found.name)
     mg30Store.status = `Loaded "${found.name}" into editor`
   }
 
   function handleSaveCurrentPreset() {
-    if (warningState.message) {
+    if (warningState.message || !warningState.parsedConfig) {
       mg30Store.status = '⛔ Fix JSON errors before saving preset'
       return
     }
-    const parsed = JSON.parse(jsonText) as MG30FullConfig
-    savedPresets = savePresetToLibrary(presetNameInput, parsed)
+    savedPresets = savePresetToLibrary(presetNameInput, warningState.parsedConfig)
     const saved = savedPresets.find(
       (p) => p.name.toLowerCase() === presetNameInput.trim().toLowerCase()
     )
     if (saved) selectedPresetId = saved.id
+    mg30Store.setActivePreset(warningState.parsedConfig, presetNameInput)
     mg30Store.status = `✅ Saved "${presetNameInput.trim()}"`
   }
 
@@ -179,10 +254,9 @@
   }
 
   async function handleExportJson() {
-    if (warningState.message) return
+    if (warningState.message || !warningState.parsedConfig) return
     try {
-      const parsed = JSON.parse(jsonText) as MG30FullConfig
-      const savedPath = await exportPresetAsJsonFile(presetNameInput, parsed)
+      const savedPath = await exportPresetAsJsonFile(presetNameInput, warningState.parsedConfig)
       mg30Store.status = `✅ Exported to ${savedPath}`
     } catch (err) {
       mg30Store.status = `❌ Export failed: ${err instanceof Error ? err.message : String(err)}`
@@ -198,36 +272,12 @@
       presetNameInput = name
       jsonText = JSON.stringify(config, null, 4)
       savedPresets = savePresetToLibrary(name, config)
+      mg30Store.setActivePreset(config, name)
       mg30Store.status = `✅ Imported "${name}"`
     } catch (err) {
       mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
     } finally {
       input.value = ''
-    }
-  }
-  function handleJsonPaste(event: ClipboardEvent) {
-    const pasted = event.clipboardData?.getData('text') ?? ''
-    const jsonFenceMatch = pasted.match(/```(?:json)?\s*([\s\S]*?)```/i)
-
-    if (jsonFenceMatch) {
-      event.preventDefault()
-      const rawJson = jsonFenceMatch[1].trim()
-      const reasoning = pasted.replace(jsonFenceMatch[0], '').trim()
-
-      try {
-        const formatted = JSON.stringify(JSON.parse(rawJson), null, 4)
-        jsonText = formatted
-        saveGeneratedJsonOutput(formatted)
-        if (reasoning) {
-          saveAdditionalInfo(reasoning)
-        }
-        mg30Store.status = reasoning
-          ? '✅ Extracted JSON & saved tone reasoning to AI Info'
-          : '✅ Extracted and formatted JSON from chat reply'
-      } catch {
-        jsonText = rawJson
-        mg30Store.status = '⚠ Extracted JSON block, check syntax warnings'
-      }
     }
   }
 </script>
@@ -241,14 +291,12 @@
           <option value={preset.id}>{preset.name}</option>
         {/each}
       </select>
-
       <input
         bind:value={presetNameInput}
         type="text"
         placeholder="Preset name..."
         class="lib-input"
       />
-
       <button type="button" class="lib-btn" disabled={!!warningState.message} onclick={handleSaveCurrentPreset}>
         SAVE
       </button>
@@ -261,7 +309,6 @@
       <button type="button" class="lib-btn" disabled={!!warningState.message} onclick={handleExportJson}>
         EXPORT
       </button>
-
       <input
         bind:this={fileInputRef}
         type="file"
@@ -294,7 +341,6 @@
       </div>
     </div>
   {/snippet}
-
   {#snippet footer()}
     <MG30FooterActions
       loadLabel="LOAD TO DEVICE"
@@ -361,10 +407,10 @@
     color: #ffe600;
   }
   .library-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
   }
   .lib-select,
   .lib-input {

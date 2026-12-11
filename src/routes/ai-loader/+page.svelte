@@ -85,6 +85,12 @@
 
   function syncBaseConfigFromStorage() {
     savedPresets = loadSavedPresets()
+    if (mg30Store.activeConfig) {
+      baseConfigJson = JSON.stringify(mg30Store.activeConfig, null, 2)
+      selectedBasePresetId = '__last__'
+      basePresetLabel = mg30Store.activePresetName || 'Active Editor Patch'
+      return
+    }
     const lastRaw = loadGeneratedJsonOutput()
     if (lastRaw.trim()) {
       baseConfigJson = lastRaw
@@ -371,7 +377,7 @@
         <div class="field">
           <label for="base-preset">Base Patch to Refine</label>
           <select id="base-preset" bind:value={selectedBasePresetId} onchange={handleSelectBasePreset}>
-            <option value="__last__">Last Generated / Loaded AI Patch</option>
+            <option value="__last__">Active / Last Edited Patch ({mg30Store.activePresetName})</option>
             {#each savedPresets as preset (preset.id)}
               <option value={preset.id}>{preset.name}</option>
             {/each}

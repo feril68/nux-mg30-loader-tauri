@@ -1,58 +1,61 @@
 import { MG30Controller } from "./MG30Controller";
 import { MG30_MESSAGES } from "./constants";
 import type { MG30FullConfig } from "./types/mg30";
+import { saveGeneratedJsonOutput } from "../ai/storage";
 
 export type AppState = "initializing" | "ready" | "loading";
 
-const controller = new MG30Controller();
-
 class MG30Store {
-  isConnected = $state(false);
   appState = $state<AppState>("initializing");
   status = $state<string>(MG30_MESSAGES.searching);
-  isResettingBypass = $state(false);
+  isConnected = $state<boolean>(false);
+  isResettingBypass = $state<boolean>(false);
+
+  activeConfig = $state<MG30FullConfig | null>(null);
+  activePresetName = $state<string>("starlift-clean");
+
+  private controller = new MG30Controller();
   private initialized = false;
+
+  setActivePreset(config: MG30FullConfig, name?: string) {
+    this.activeConfig = structuredClone(config);
+    if (name !== undefined && name.trim()) {
+      this.activePresetName = name.trim();
+    }
+    saveGeneratedJsonOutput(JSON.stringify(config, null, 2));
+  }
 
   async init() {
     if (this.initialized) return;
     this.initialized = true;
 
-    await controller.init(() => {
-      this.isConnected = controller.isConnected;
-      if (this.isConnected) {
-        if (this.appState === "initializing") {
-          this.appState = "ready";
-        }
+    await this.controller.init(() => {
+      this.isConnected = this.controller.isConnected;
+      if (this.isConnected && this.appState === "initializing") {
         this.status = MG30_MESSAGES.connected;
-      } else {
-        this.appState = "initializing";
-        this.status = MG30_MESSAGES.searching;
+        this.appState = "ready";
+      } else if (!this.isConnected) {
+        this.status = MG30_MESSAGES.disconnected;
       }
     });
+
+    if (!this.isConnected) {
+      this.appState = "ready";
+      this.status = MG30_MESSAGES.disconnected;
+    }
   }
 
-  async loadConfig(config: MG30FullConfig) {
-    await controller.loadConfig(config);
+  async loadConfig(config: MG30FullConfig, name?: string) {
+    this.setActivePreset(config, name);
+    await this.controller.loadConfig(config);
   }
 
   async resetAllBypass(): Promise<boolean> {
-    if (
-      !this.isConnected ||
-      this.appState !== "ready" ||
-      this.isResettingBypass
-    ) {
-      return false;
-    }
+    if (!this.isConnected || this.isResettingBypass) return false;
     this.isResettingBypass = true;
     try {
-      this.status =
-        MG30_MESSAGES.resettingBypass ?? "Resetting all blocks to bypass...";
-      await controller.resetAllBlocksToBypass();
-      this.status = MG30_MESSAGES.connected;
+      await this.controller.resetAllBlocksToBypass();
       return true;
-    } catch (err) {
-      this.status = `❌ Bypass reset failed: ${err instanceof Error ? err.message : String(err)}`;
-      return false;
     } finally {
       this.isResettingBypass = false;
     }

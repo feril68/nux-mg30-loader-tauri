@@ -656,20 +656,36 @@
     setTimeout(tryFormatEditorJson, 0)
   }
 
-  function handleSelectPreset() {
+  async function handleSelectPreset() {
+    let config: MG30FullConfig;
+    let name: string;
+
     if (!selectedPresetId) {
-      presetNameInput = 'starlift-clean'
-      setNewPresetBaseline(JSON.stringify(defaultJson, null, 4))
-      mg30Store.setActivePreset(defaultJson, presetNameInput)
-      mg30Store.status = 'Loaded default preset into editor'
-      return
+      config = defaultJson;
+      name = 'starlift-clean';
+
+      presetNameInput = name;
+      setNewPresetBaseline(JSON.stringify(config, null, 4));
+    } else {
+      const found = savedPresets.find((p) => p.id === selectedPresetId);
+      if (!found) return;
+
+      config = found.config;
+      name = found.name;
+
+      presetNameInput = name;
+      setNewPresetBaseline(JSON.stringify(config, null, 4));
     }
-    const found = savedPresets.find((p) => p.id === selectedPresetId)
-    if (!found) return
-    presetNameInput = found.name
-    setNewPresetBaseline(JSON.stringify(found.config, null, 4))
-    mg30Store.setActivePreset(found.config, found.name)
-    mg30Store.status = `Loaded "${found.name}" into editor`
+
+    // Update editor and active preset
+    mg30Store.setActivePreset(config, name);
+
+    // Automatically load to MG-30 if connected
+    if (mg30Store.isConnected) {
+      await loadConfigToDevice(config, name);
+    } else {
+      mg30Store.status = `Loaded "${name}" into editor. Connect MG-30 to load to device.`;
+    }
   }
 
   function handleSaveCurrentPreset() {
@@ -728,7 +744,12 @@
 <MG30PageLayout title="MG-30 : JSON LOADER">
   {#snippet content()}
     <div class="library-bar">
-      <select bind:value={selectedPresetId} onchange={handleSelectPreset} class="lib-select">
+      <select
+        bind:value={selectedPresetId}
+        onchange={handleSelectPreset}
+        class="lib-select"
+        disabled={mg30Store.appState === 'loading'}
+      >
         <option value="">-- Default ({savedPresets.length} saved) --</option>
         {#each savedPresets as preset (preset.id)}
           <option value={preset.id}>{preset.name}</option>

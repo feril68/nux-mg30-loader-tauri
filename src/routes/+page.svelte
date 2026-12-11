@@ -3,8 +3,15 @@
   import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
   import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
-  import { MODEL_BASE_DICT, KNOB_SCALE } from '$lib/mg30/constants'
+  import { MODEL_BASE_DICT } from '$lib/mg30/constants'
   import type { EffectBlock, MG30FullConfig } from '$lib/mg30/types/mg30'
+  import {
+    buildDefaultParamsForModel,
+    getActiveParamsForConfigBlock,
+    getAvailableModelsForBlock,
+    getBlockModelName,
+    irCabinetHasMic
+  } from '$lib/mg30/blockHelpers'
   import {
     getModelSourceBlock,
     getSwapTargetBlock,
@@ -248,93 +255,14 @@
     return chainOrder.some((b, idx) => b !== DEFAULT_CHAIN[idx])
   }
 
-  function getAvailableModels(block: EffectBlock): string[] {
-    if (block === 'ir') {
-      return Object.keys(MODEL_BASE_DICT.ir.irCabinet)
-    }
-    const blockCfg = warningState.parsedConfig?.[block]
-    const sourceBlock = getModelSourceBlock(block, blockCfg)
-    const dict = MODEL_BASE_DICT[sourceBlock] as Record<string, string[]>
-    return Object.keys(dict || {})
-  }
-
-  function selectedIrHasMic(cabinetName?: string): boolean {
-    if (!cabinetName) return false
-    return Boolean(
-      (MODEL_BASE_DICT.ir.irCabinet as Record<string, { hasMic?: boolean }>)[cabinetName]?.hasMic
-    )
-  }
-
   function getBlockSummary(block: EffectBlock): { model: string; active: boolean; swapped: boolean } {
     const cfg = warningState.parsedConfig?.[block]
+    const model = getBlockModelName(block, cfg)
     if (!cfg) return { model: 'OFF', active: false, swapped: false }
-    if (block === 'ir') {
-      return {
-        model: cfg.cabinetName || 'OFF',
-        active: Boolean(cfg.cabinetName),
-        swapped: false
-      }
-    }
     return {
-      model: cfg.name || 'OFF',
-      active: Boolean(cfg.name),
-      swapped: Boolean(cfg.isSwap)
-    }
-  }
-
-  function parseKnobScale(paramName: string): { min: number; max: number; step: number } {
-    const rawScale = (KNOB_SCALE as Record<string, string>)[paramName] ?? '0-100'
-    const match = rawScale.match(/^(-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)$/)
-    if (!match) return { min: 0, max: 100, step: 1 }
-    const min = Number(match[1])
-    const max = Number(match[2])
-    const span = max - min
-    const step = span <= 1 ? 1 : span >= 2000 ? 10 : 1
-    return { min, max, step }
-  }
-
-  function getActiveParamsForBlock(block: EffectBlock): {
-    modelKey: string
-    sourceBlock: EffectBlock
-    params: Array<{ key: string; value: number; min: number; max: number; step: number }>
-  } {
-    const cfg = warningState.parsedConfig?.[block]
-    if (!cfg) return { modelKey: '', sourceBlock: block, params: [] }
-
-    if (block === 'ir') {
-      const cabKey = cfg.cabinetName || ''
-      if (!cabKey) return { modelKey: '', sourceBlock: 'ir', params: [] }
-      const paramKeys = ['levelIr', 'lowCut', 'highCut']
-      const currentParams = cfg.cabinetParameter ?? {}
-      return {
-        modelKey: cabKey,
-        sourceBlock: 'ir',
-        params: paramKeys.map((key) => {
-          const { min, max, step } = parseKnobScale(key)
-          const fallbackVal = key === 'levelIr' ? 0 : key === 'lowCut' ? 20 : 20000
-          const value = typeof currentParams[key] === 'number' ? currentParams[key] : fallbackVal
-          return { key, value, min, max, step }
-        })
-      }
-    }
-
-    const modelKey = cfg.name || ''
-    const sourceBlock = getModelSourceBlock(block, cfg)
-    if (!modelKey) return { modelKey: '', sourceBlock, params: [] }
-
-    const modelDict = MODEL_BASE_DICT[sourceBlock] as Record<string, string[]>
-    const paramKeys = (modelDict?.[modelKey] ?? []).filter((p) => p !== 'unknown')
-    const currentParams = cfg.parameter ?? {}
-
-    return {
-      modelKey,
-      sourceBlock,
-      params: paramKeys.map((key) => {
-        const { min, max, step } = parseKnobScale(key)
-        const defaultMid = min < 0 ? 0 : Math.round((min + max) / 2)
-        const value = typeof currentParams[key] === 'number' ? currentParams[key] : defaultMid
-        return { key, value, min, max, step }
-      })
+      model: model || 'OFF',
+      active: Boolean(model),
+      swapped: block === 'ir' ? false : Boolean(cfg.isSwap)
     }
   }
 
@@ -432,7 +360,7 @@
     const sourceBlock = getModelSourceBlock(block, currentBlockCfg)
 
     if (block === 'ir') {
-      const hasMic = selectedIrHasMic(newModel)
+      const hasMic = irCabinetHasMic(newModel)
       const nextMicType = currentBlockCfg?.micConfig?.irMicType || 's57'
       const nextMicPos = currentBlockCfg?.micConfig?.irMicPosition || 'center'
 
@@ -470,17 +398,10 @@
         draft[block] = swappable ? { isSwap: Boolean(existing.isSwap) } : {}
         return
       }
-      const modelDict = MODEL_BASE_DICT[sourceBlock] as Record<string, string[]>
-      const keys = (modelDict?.[newModel] ?? []).filter((p) => p !== 'unknown')
-      const nextParams: Record<string, number> = {}
-      for (const k of keys) {
-        const { min, max } = parseKnobScale(k)
-        nextParams[k] = min < 0 ? 0 : Math.round((min + max) / 2)
-      }
       draft[block] = {
         ...(swappable ? { isSwap: Boolean(existing.isSwap) } : {}),
         name: newModel,
-        parameter: nextParams
+        parameter: buildDefaultParamsForModel(block, newModel, sourceBlock)
       }
     })
 
@@ -490,8 +411,8 @@
   }
 
   function handleIrMicChange(field: 'irMicType' | 'irMicPosition', value: string) {
-    const cabModel = warningState.parsedConfig?.ir?.cabinetName || ''
-    if (!cabModel || !selectedIrHasMic(cabModel)) return
+    const cabModel = getBlockModelName('ir', warningState.parsedConfig?.ir)
+    if (!cabModel || !irCabinetHasMic(cabModel)) return
 
     updateConfigAndSyncJson((draft) => {
       draft.ir = draft.ir ?? { cabinetName: cabModel }
@@ -511,7 +432,7 @@
     const sourceBlock = getModelSourceBlock(block, currentBlockCfg)
 
     if (block === 'ir') {
-      const cabModel = currentBlockCfg?.cabinetName || ''
+      const cabModel = getBlockModelName('ir', currentBlockCfg)
       if (!cabModel) return
       updateConfigAndSyncJson((draft) => {
         draft.ir = draft.ir ?? { cabinetName: cabModel }
@@ -524,7 +445,7 @@
       return
     }
 
-    const modelName = currentBlockCfg?.name || ''
+    const modelName = getBlockModelName(block, currentBlockCfg)
     if (!modelName) return
 
     updateConfigAndSyncJson((draft) => {
@@ -621,20 +542,15 @@
     if (!selectedPresetId) {
       config = defaultJson
       name = 'starlift-clean'
-
-      presetNameInput = name
-      setNewPresetBaseline(JSON.stringify(config, null, 4))
     } else {
       const found = savedPresets.find((p) => p.id === selectedPresetId)
       if (!found) return
-
       config = found.config
       name = found.name
-
-      presetNameInput = name
-      setNewPresetBaseline(JSON.stringify(config, null, 4))
     }
 
+    presetNameInput = name
+    setNewPresetBaseline(JSON.stringify(config, null, 4))
     mg30Store.setActivePreset(config, name)
 
     if (mg30Store.isConnected) {
@@ -793,19 +709,20 @@
     </div>
 
     {#if selectedBlock && warningState.parsedConfig}
-      {@const blockCfg = warningState.parsedConfig[selectedBlock]}
-      {@const models = getAvailableModels(selectedBlock)}
-      {@const currentModel = selectedBlock === 'ir' ? (blockCfg?.cabinetName || '') : (blockCfg?.name || '')}
-      {@const paramData = getActiveParamsForBlock(selectedBlock)}
+      {@const activeBlock = selectedBlock}
+      {@const blockCfg = warningState.parsedConfig[activeBlock]}
+      {@const models = getAvailableModelsForBlock(activeBlock, blockCfg)}
+      {@const currentModel = getBlockModelName(activeBlock, blockCfg)}
+      {@const paramData = getActiveParamsForConfigBlock(warningState.parsedConfig, activeBlock)}
 
       <div class="knob-drawer">
         <div class="drawer-header">
           <div class="drawer-title-group">
-            <span class="drawer-block">{BLOCK_LABELS[selectedBlock]}</span>
+            <span class="drawer-block">{BLOCK_LABELS[activeBlock]}</span>
             <select
               class="drawer-model-select"
               value={currentModel}
-              onchange={(e) => handleModelChange(selectedBlock!, (e.target as HTMLSelectElement).value)}
+              onchange={(e) => handleModelChange(activeBlock, (e.target as HTMLSelectElement).value)}
             >
               <option value="">-- BYPASSED (OFF) --</option>
               {#each models as m (m)}
@@ -813,8 +730,8 @@
               {/each}
             </select>
 
-            {#if isSwappableBlock(selectedBlock)}
-              {@const swapTarget = getSwapTargetBlock(selectedBlock)}
+            {#if isSwappableBlock(activeBlock)}
+              {@const swapTarget = getSwapTargetBlock(activeBlock)}
               <label
                 class="swap-toggle"
                 title={`Borrow models from ${swapTarget ? BLOCK_LABELS[swapTarget] : ''}`}
@@ -823,13 +740,13 @@
                   type="checkbox"
                   checked={Boolean(blockCfg?.isSwap)}
                   onchange={(e) =>
-                    handleSwapToggle(selectedBlock!, (e.target as HTMLInputElement).checked)}
+                    handleSwapToggle(activeBlock, (e.target as HTMLInputElement).checked)}
                 />
                 <span>SWAP {swapTarget ? `(${BLOCK_LABELS[swapTarget]})` : ''}</span>
               </label>
             {/if}
 
-            {#if selectedBlock === 'ir' && selectedIrHasMic(currentModel)}
+            {#if activeBlock === 'ir' && irCabinetHasMic(currentModel)}
               <select
                 class="drawer-model-select"
                 aria-label="IR Mic Type"
@@ -880,7 +797,7 @@
                   value={param.value}
                   oninput={(e) =>
                     handleSliderInput(
-                      selectedBlock!,
+                      activeBlock,
                       param.key,
                       Number((e.target as HTMLInputElement).value)
                     )}

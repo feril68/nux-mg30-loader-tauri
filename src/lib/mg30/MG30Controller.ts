@@ -6,9 +6,14 @@ import type {
   MG30FullConfig,
   MG30BlockConfig,
 } from "./types/mg30";
+import {
+  getModelSourceBlock,
+  getSwapTargetBlock,
+  isSwappableBlock,
+  SWAPPABLE_BLOCKS,
+  type SwappableBlock,
+} from "./swap";
 
-type SwappableBlock = "compressor" | "efx" | "mod";
-type SwapTargetMap = Record<SwappableBlock, EffectBlock>;
 type SwapRoute = `${SwappableBlock}->${EffectBlock}`;
 type IrCabinetConfig = { parameter?: string[] };
 type ReorderMode = "stable" | "fast";
@@ -23,11 +28,6 @@ type StandardModelSourceBlock = Exclude<EffectBlock, "ir">;
 export class MG30Controller {
   private engine = new MG30Engine();
   private readonly stableReorderMode = "stable";
-  private readonly swappableBlocks: SwappableBlock[] = [
-    "compressor",
-    "efx",
-    "mod",
-  ];
   private readonly blockApplyDelayMs = 200;
   private readonly swapPostActivationDelayMs = 120;
   private readonly swapActivationSelectDelayMs = 80;
@@ -98,11 +98,6 @@ export class MG30Controller {
     0xf0, 0x43, 0x58, 0x70, 0x0d, 0x02, 0x00, 0x05, 0x01, 0x02, 0x03, 0x09,
     0x04, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x00, 0xf7,
   ];
-  private readonly swapTargetByBlock: SwapTargetMap = {
-    compressor: "efx",
-    efx: "mod",
-    mod: "efx",
-  };
   private readonly swapActivationByBlock: Record<
     SwappableBlock,
     SwapActivationConfig
@@ -301,23 +296,8 @@ export class MG30Controller {
     return key in MODEL_BASE_DICT;
   }
 
-  private isSwappableBlock(block: EffectBlock): block is SwappableBlock {
-    return this.swappableBlocks.includes(block as SwappableBlock);
-  }
-
   private isSwapEnabled(data: MG30BlockConfig): boolean {
     return data.isSwap === true;
-  }
-
-  private resolveModelSourceBlock(
-    block: EffectBlock,
-    data: MG30BlockConfig,
-  ): EffectBlock {
-    if (!this.isSwappableBlock(block) || !this.isSwapEnabled(data)) {
-      return block;
-    }
-
-    return this.swapTargetByBlock[block];
   }
 
   private resolveModelSelectValue(
@@ -327,7 +307,7 @@ export class MG30Controller {
   ): number {
     const baseSelectValue = modelIndex + 1;
 
-    if (!this.isSwappableBlock(block) || block === modelSourceBlock) {
+    if (!isSwappableBlock(block) || block === modelSourceBlock) {
       return baseSelectValue;
     }
 
@@ -554,7 +534,7 @@ export class MG30Controller {
   }
 
   private hasSwapConfigured(config: MG30FullConfig): boolean {
-    return this.swappableBlocks.some((block) => {
+    return SWAPPABLE_BLOCKS.some((block) => {
       const data = config[block];
       return !!data && this.isSwapEnabled(data);
     });
@@ -576,12 +556,14 @@ export class MG30Controller {
   ): Partial<Record<EffectBlock, SwappableBlock>> {
     const occupancy: Partial<Record<EffectBlock, SwappableBlock>> = {};
 
-    for (const source of this.swappableBlocks) {
+    for (const source of SWAPPABLE_BLOCKS) {
       const data = config[source];
       if (!data || !this.isSwapEnabled(data)) continue;
 
-      const target = this.swapTargetByBlock[source];
-      occupancy[target] = source;
+      const target = getSwapTargetBlock(source);
+      if (target) {
+        occupancy[target] = source;
+      }
     }
 
     return occupancy;
@@ -595,7 +577,7 @@ export class MG30Controller {
     const occupiedBy = occupancy[block];
     if (!occupiedBy) return false;
 
-    if (!this.isSwappableBlock(block)) {
+    if (!isSwappableBlock(block)) {
       return false;
     }
 
@@ -611,10 +593,7 @@ export class MG30Controller {
       return false;
     }
 
-    const sourceModelSource = this.resolveModelSourceBlock(
-      occupiedBy,
-      sourceData,
-    );
+    const sourceModelSource = getModelSourceBlock(occupiedBy, sourceData);
     if (sourceModelSource !== block) {
       return false;
     }
@@ -671,9 +650,9 @@ export class MG30Controller {
     if (!data.name) return;
     const modelName = data.name;
 
-    const modelSourceBlock = this.resolveModelSourceBlock(block, data);
+    const modelSourceBlock = getModelSourceBlock(block, data);
 
-    if (this.isSwappableBlock(block) && this.isSwapEnabled(data)) {
+    if (isSwappableBlock(block) && this.isSwapEnabled(data)) {
       await this.applySwapActivation(block);
       await this.wait(this.swapPostActivationDelayMs);
     }

@@ -4,7 +4,13 @@
   import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
   import { MG30_MESSAGES, MODEL_BASE_DICT, KNOB_SCALE } from '$lib/mg30/constants'
-  import type { EffectBlock, MG30BlockConfig, MG30FullConfig } from '$lib/mg30/types/mg30'
+  import type { EffectBlock, MG30FullConfig } from '$lib/mg30/types/mg30'
+  import {
+    getModelSourceBlock,
+    getSwapTargetBlock,
+    isSwappableBlock,
+    SWAPPABLE_BLOCKS
+  } from '$lib/mg30/swap'
   import { formatPastedJsonIf } from '$lib/json/paste'
   import {
     formatValidationIssuesForDisplay,
@@ -49,8 +55,6 @@
     reverb: 'RVB',
     wah: 'WAH'
   }
-
-  const SWAPPABLE_BLOCKS: EffectBlock[] = ['compressor', 'efx', 'mod']
 
   const IR_MIC_TYPES = Object.keys(MODEL_BASE_DICT.ir.irMicType)
   const IR_MIC_POSITIONS = Object.keys(MODEL_BASE_DICT.ir.irMicPosition)
@@ -236,36 +240,17 @@
 
   let isModifiedFromBaseline = $derived(jsonText !== baselineJson)
 
-  function getSourceBlockFor(block: EffectBlock, blockCfg?: MG30BlockConfig): EffectBlock {
-    if (blockCfg?.isSwap) {
-      if (block === 'compressor') return 'efx'
-      if (block === 'efx') return 'mod'
-      if (block === 'mod') return 'efx'
-    }
-    return block
-  }
-
-  function isSwappableBlock(block: EffectBlock): boolean {
-    return SWAPPABLE_BLOCKS.includes(block)
-  }
-
-  function getSwapTargetBlock(block: EffectBlock): EffectBlock | null {
-    if (block === 'compressor') return 'efx'
-    if (block === 'efx') return 'mod'
-    if (block === 'mod') return 'efx'
-    return null
-  }
-
   function hasNonDefaultChainOrder(chainOrder?: EffectBlock[]): boolean {
     if (!chainOrder || chainOrder.length !== DEFAULT_CHAIN.length) return false
     return chainOrder.some((b, idx) => b !== DEFAULT_CHAIN[idx])
   }
 
-  function getAvailableModels(block: EffectBlock, blockCfg?: MG30BlockConfig): string[] {
+  function getAvailableModels(block: EffectBlock): string[] {
     if (block === 'ir') {
       return Object.keys(MODEL_BASE_DICT.ir.irCabinet)
     }
-    const sourceBlock = getSourceBlockFor(block, blockCfg)
+    const blockCfg = warningState.parsedConfig?.[block]
+    const sourceBlock = getModelSourceBlock(block, blockCfg)
     const dict = MODEL_BASE_DICT[sourceBlock] as Record<string, string[]>
     return Object.keys(dict || {})
   }
@@ -331,7 +316,7 @@
     }
 
     const modelKey = cfg.name || ''
-    const sourceBlock = getSourceBlockFor(block, cfg)
+    const sourceBlock = getModelSourceBlock(block, cfg)
     if (!modelKey) return { modelKey: '', sourceBlock, params: [] }
 
     const modelDict = MODEL_BASE_DICT[sourceBlock] as Record<string, string[]>
@@ -441,7 +426,7 @@
   function handleModelChange(block: EffectBlock, newModel: string) {
     if (!warningState.parsedConfig) return
     const currentBlockCfg = warningState.parsedConfig[block]
-    const sourceBlock = getSourceBlockFor(block, currentBlockCfg)
+    const sourceBlock = getModelSourceBlock(block, currentBlockCfg)
 
     if (block === 'ir') {
       const hasMic = selectedIrHasMic(newModel)
@@ -520,7 +505,7 @@
   function handleSliderInput(block: EffectBlock, paramKey: string, rawValue: number) {
     if (!warningState.parsedConfig) return
     const currentBlockCfg = warningState.parsedConfig[block]
-    const sourceBlock = getSourceBlockFor(block, currentBlockCfg)
+    const sourceBlock = getModelSourceBlock(block, currentBlockCfg)
 
     if (block === 'ir') {
       const cabModel = currentBlockCfg?.cabinetName || ''
@@ -657,34 +642,32 @@
   }
 
   async function handleSelectPreset() {
-    let config: MG30FullConfig;
-    let name: string;
+    let config: MG30FullConfig
+    let name: string
 
     if (!selectedPresetId) {
-      config = defaultJson;
-      name = 'starlift-clean';
+      config = defaultJson
+      name = 'starlift-clean'
 
-      presetNameInput = name;
-      setNewPresetBaseline(JSON.stringify(config, null, 4));
+      presetNameInput = name
+      setNewPresetBaseline(JSON.stringify(config, null, 4))
     } else {
-      const found = savedPresets.find((p) => p.id === selectedPresetId);
-      if (!found) return;
+      const found = savedPresets.find((p) => p.id === selectedPresetId)
+      if (!found) return
 
-      config = found.config;
-      name = found.name;
+      config = found.config
+      name = found.name
 
-      presetNameInput = name;
-      setNewPresetBaseline(JSON.stringify(config, null, 4));
+      presetNameInput = name
+      setNewPresetBaseline(JSON.stringify(config, null, 4))
     }
 
-    // Update editor and active preset
-    mg30Store.setActivePreset(config, name);
+    mg30Store.setActivePreset(config, name)
 
-    // Automatically load to MG-30 if connected
     if (mg30Store.isConnected) {
-      await loadConfigToDevice(config, name);
+      await loadConfigToDevice(config, name)
     } else {
-      mg30Store.status = `Loaded "${name}" into editor. Connect MG-30 to load to device.`;
+      mg30Store.status = `Loaded "${name}" into editor. Connect MG-30 to load to device.`
     }
   }
 
@@ -810,7 +793,6 @@
       />
     </div>
 
-    <!-- 9-Block Signal Chain Strip (Click to tweak, Drag to reorder) -->
     <div class="chain-strip" role="list" aria-label="Signal Chain Blocks">
       {#each chainBlocks as block (block)}
         {@const info = getBlockSummary(block)}
@@ -837,10 +819,9 @@
       {/each}
     </div>
 
-    <!-- Live CC Parameter Slider Drawer -->
     {#if selectedBlock && warningState.parsedConfig}
       {@const blockCfg = warningState.parsedConfig[selectedBlock]}
-      {@const models = getAvailableModels(selectedBlock, blockCfg)}
+      {@const models = getAvailableModels(selectedBlock)}
       {@const currentModel = selectedBlock === 'ir' ? (blockCfg?.cabinetName || '') : (blockCfg?.name || '')}
       {@const paramData = getActiveParamsForBlock(selectedBlock)}
 
@@ -1033,7 +1014,6 @@
     cursor: not-allowed;
   }
 
-  /* Signal Chain Strip */
   .chain-strip {
     display: grid;
     grid-template-columns: repeat(9, minmax(0, 1fr));
@@ -1113,7 +1093,6 @@
     color: #e4e4e4;
   }
 
-  /* Live Knob Drawer */
   .knob-drawer {
     background: #181b1a;
     border: 1px solid #2e4a3e;
@@ -1227,7 +1206,6 @@
     padding: 4px 0;
   }
 
-  /* JSON Editor */
   .editor-container {
     display: flex;
     flex-direction: column;

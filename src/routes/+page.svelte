@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
   import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
@@ -10,6 +11,23 @@
     getMG30ValidationIssues,
     isMG30FullConfigLike
   } from '$lib/mg30/mg30JsonValidation'
+  import {
+    type SavedPreset,
+    loadSavedPresets,
+    savePresetToLibrary,
+    deletePresetFromLibrary,
+    exportPresetAsJsonFile,
+    parseImportedPresetFile
+  } from '$lib/mg30/presetLibrary'
+
+  let savedPresets = $state<SavedPreset[]>([])
+  let selectedPresetId = $state('')
+  let presetNameInput = $state('starlift-clean')
+  let fileInputRef: HTMLInputElement | null = null
+
+  onMount(() => {
+    savedPresets = loadSavedPresets()
+  })
 
   const defaultJson: MG30FullConfig = {
     reorderMode: 'fast',
@@ -129,10 +147,103 @@
     }
     setTimeout(tryFormatEditorJson, 0)
   }
+
+  function handleSelectPreset() {
+    const found = savedPresets.find((p) => p.id === selectedPresetId)
+    if (!found) return
+    presetNameInput = found.name
+    jsonText = JSON.stringify(found.config, null, 4)
+    mg30Store.status = `Loaded "${found.name}" into editor`
+  }
+
+  function handleSaveCurrentPreset() {
+    if (warningState.message) {
+      mg30Store.status = '⛔ Fix JSON errors before saving preset'
+      return
+    }
+    const parsed = JSON.parse(jsonText) as MG30FullConfig
+    savedPresets = savePresetToLibrary(presetNameInput, parsed)
+    const saved = savedPresets.find(
+      (p) => p.name.toLowerCase() === presetNameInput.trim().toLowerCase()
+    )
+    if (saved) selectedPresetId = saved.id
+    mg30Store.status = `✅ Saved "${presetNameInput.trim()}"`
+  }
+
+  function handleDeleteSelectedPreset() {
+    if (!selectedPresetId) return
+    savedPresets = deletePresetFromLibrary(selectedPresetId)
+    selectedPresetId = ''
+    mg30Store.status = '🗑 Deleted preset from library'
+  }
+
+  async function handleExportJson() {
+    if (warningState.message) return
+    try {
+      const parsed = JSON.parse(jsonText) as MG30FullConfig
+      const savedPath = await exportPresetAsJsonFile(presetNameInput, parsed)
+      mg30Store.status = `✅ Exported to ${savedPath}`
+    } catch (err) {
+      mg30Store.status = `❌ Export failed: ${err instanceof Error ? err.message : String(err)}`
+    }
+  }
+
+  async function handleImportFile(event: Event) {
+    const input = event.target as HTMLInputElement
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      const { name, config } = await parseImportedPresetFile(file)
+      presetNameInput = name
+      jsonText = JSON.stringify(config, null, 4)
+      savedPresets = savePresetToLibrary(name, config)
+      mg30Store.status = `✅ Imported "${name}"`
+    } catch (err) {
+      mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
+    } finally {
+      input.value = ''
+    }
+  }
 </script>
 
 <MG30PageLayout title="MG-30 : JSON LOADER">
   {#snippet content()}
+    <div class="library-bar">
+      <select bind:value={selectedPresetId} onchange={handleSelectPreset} class="lib-select">
+        <option value="">-- Saved Presets ({savedPresets.length}) --</option>
+        {#each savedPresets as preset (preset.id)}
+          <option value={preset.id}>{preset.name}</option>
+        {/each}
+      </select>
+
+      <input
+        bind:value={presetNameInput}
+        type="text"
+        placeholder="Preset name..."
+        class="lib-input"
+      />
+
+      <button type="button" class="lib-btn" disabled={!!warningState.message} onclick={handleSaveCurrentPreset}>
+        SAVE
+      </button>
+      <button type="button" class="lib-btn danger" disabled={!selectedPresetId} onclick={handleDeleteSelectedPreset}>
+        DEL
+      </button>
+      <button type="button" class="lib-btn" onclick={() => fileInputRef?.click()}>
+        IMPORT
+      </button>
+      <button type="button" class="lib-btn" disabled={!!warningState.message} onclick={handleExportJson}>
+        EXPORT
+      </button>
+
+      <input
+        bind:this={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        style="display: none"
+        onchange={handleImportFile}
+      />
+    </div>
     <div class="editor-container">
       <textarea
         bind:value={jsonText}
@@ -222,5 +333,53 @@
   }
   .editor-warning.is-warning {
     color: #ffe600;
+  }
+  .library-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  }
+  .lib-select,
+  .lib-input {
+    background: #1e1e1e;
+    color: #d4d4d4;
+    border: 1px solid #333;
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 0.8rem;
+    outline: none;
+  }
+  .lib-select {
+    width: 210px;
+  }
+  .lib-input {
+    flex: 1;
+  }
+  .lib-select:focus,
+  .lib-input:focus {
+    border-color: #00ff9d;
+  }
+  .lib-btn {
+    background: #1e1e1e;
+    color: #d4d4d4;
+    border: 1px solid #333;
+    border-radius: 4px;
+    padding: 6px 10px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .lib-btn:hover:enabled {
+    border-color: #00ff9d;
+    color: #00ff9d;
+  }
+  .lib-btn.danger:hover:enabled {
+    border-color: #ff5555;
+    color: #ff5555;
+  }
+  .lib-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 </style>

@@ -6,6 +6,7 @@
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
   import { MG30_MESSAGES } from '$lib/mg30/constants'
   import { useOllama } from '$lib/ai/generator'
+  import { savePresetToLibrary } from '$lib/mg30/presetLibrary'
   import {
     type AIProvider,
     getDefaultAISettings,
@@ -88,6 +89,8 @@
       saveGeneratedJsonOutput(
         JSON.stringify({ ...generated.config, additionalInfo: generated.additionalInfo }, null, 2)
       )
+      const autoTitle = `${artistName ? artistName + ' - ' : ''}${songName} (${instrumentName})`
+      savePresetToLibrary(autoTitle, generated.config, generated.additionalInfo)
 
       songName = ''
       artistName = ''

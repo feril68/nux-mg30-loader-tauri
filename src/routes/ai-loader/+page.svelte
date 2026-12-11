@@ -1,39 +1,30 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { goto } from '$app/navigation'
   import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
   import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
   import AISettingsPanel from '$lib/components/AISettingsPanel.svelte'
   import NewToneForm from '$lib/components/NewToneForm.svelte'
   import RefinePatchForm from '$lib/components/RefinePatchForm.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
-  import { MG30_MESSAGES } from '$lib/mg30/constants'
-  import {
-    useOllama,
-    buildWebChatPrompt,
-    buildWebChatRefinePrompt
-  } from '$lib/ai/generator'
   import {
     type SavedPreset,
-    loadSavedPresets,
-    savePresetToLibrary
+    loadSavedPresets
   } from '$lib/mg30/presetLibrary'
-  import { stripPresetMetadata } from '$lib/json/paste'
-  import { isMG30FullConfigLike } from '$lib/mg30/mg30JsonValidation'
+  import { parseCleanMG30Config } from '$lib/mg30/mg30JsonValidation'
   import type { MG30FullConfig } from '$lib/mg30/types/mg30'
   import {
     type AIProvider,
     getDefaultAISettings,
     loadAISettings,
     loadGeneratedJsonOutput,
-    saveAdditionalInfo,
     saveGeneratedJsonOutput,
     saveAISettings
   } from '$lib/ai/storage'
-
-  const { generateConfig, refineConfig } = useOllama()
-
-  type LoaderMode = 'create' | 'refine'
+  import {
+    type LoaderMode,
+    copyAiWebChatPrompt,
+    runAiGenerateAndLoadWorkflow
+  } from '$lib/ai/workflow'
 
   let mode = $state<LoaderMode>('create')
 
@@ -57,24 +48,22 @@
   let isSettingsOpen = $state(false)
 
   let isGeminiSelected = $derived(provider === 'gemini')
-
-  let parsedBaseConfig = $derived.by<MG30FullConfig | null>(() => {
-    const trimmed = baseConfigJson.trim()
-    if (!trimmed) return null
-    try {
-      const parsed = JSON.parse(trimmed) as Record<string, unknown>
-      const { cleaned } = stripPresetMetadata(parsed)
-      return isMG30FullConfigLike(cleaned) ? (cleaned as MG30FullConfig) : null
-    } catch {
-      return null
-    }
-  })
+  let parsedBaseConfig = $derived(parseCleanMG30Config(baseConfigJson))
 
   let disableGenerate = $derived(
     mg30Store.appState === 'loading' ||
       (isGeminiSelected && !geminiApiKey.trim()) ||
       (mode === 'refine' && (!parsedBaseConfig || !refinementPrompt.trim()))
   )
+
+  function currentWorkflowParams() {
+    return {
+      mode,
+      settings: { provider, geminiApiKey, geminiModel, ollamaModel },
+      createInput: { songName, artistName, instrumentName, additionalInfo },
+      refineInput: { parsedBaseConfig, refinementPrompt, basePresetLabel }
+    }
+  }
 
   function syncBaseConfigFromStorage(force = false) {
     savedPresets = loadSavedPresets()
@@ -151,90 +140,38 @@
   }
 
   async function handleGenerateAndLoad() {
-    if (mg30Store.appState === 'loading') return
-
-    if (provider === 'gemini' && !geminiApiKey.trim()) {
-      mg30Store.status = '❌ Gemini API key is required'
-      return
-    }
-
-    if (mode === 'create' && (!songName.trim() || !instrumentName.trim())) {
-      mg30Store.status = MG30_MESSAGES.aiValidationError
-      return
-    }
-
-    if (mode === 'refine') {
-      if (!parsedBaseConfig) {
-        mg30Store.status = '⛔ Select or paste a valid MG-30 JSON config to refine'
-        return
-      }
-      if (!refinementPrompt.trim()) {
-        mg30Store.status = '⛔ Describe how you want to refine the tone'
-        return
+    const params = currentWorkflowParams()
+    if (params.settings.provider !== 'gemini' || params.settings.geminiApiKey.trim()) {
+      if (
+        !(params.mode === 'create' && (!params.createInput.songName.trim() || !params.createInput.instrumentName.trim())) &&
+        !(params.mode === 'refine' && (!params.refineInput.parsedBaseConfig || !params.refineInput.refinementPrompt.trim()))
+      ) {
+        persistSettings()
       }
     }
 
-    persistSettings()
-    mg30Store.appState = 'loading'
+    const result = await runAiGenerateAndLoadWorkflow(currentWorkflowParams())
 
-    try {
-      mg30Store.status =
-        mode === 'refine' ? '🎛 Refining patch with AI...' : MG30_MESSAGES.aiGenerateStart
-
-      const settings = { provider, geminiApiKey, geminiModel, ollamaModel }
-
-      if (mode === 'refine' && parsedBaseConfig) {
-        previousConfigBackup = structuredClone(parsedBaseConfig)
-      }
-
-      const generated =
-        mode === 'refine' && parsedBaseConfig
-          ? await refineConfig(parsedBaseConfig, refinementPrompt.trim(), settings)
-          : await generateConfig(songName, artistName, instrumentName, additionalInfo, settings)
-
-      const autoTitle =
-        mode === 'refine'
-          ? `${basePresetLabel} (Refined)`
-          : `${artistName ? artistName + ' - ' : ''}${songName} (${instrumentName})`
-
-      const formattedJson = JSON.stringify(
-        { ...generated.config, additionalInfo: generated.additionalInfo },
-        null,
-        2
-      )
-
-      saveAdditionalInfo(generated.additionalInfo?.trim() || 'No additionalInfo was provided by AI.')
-      saveGeneratedJsonOutput(formattedJson)
-      savedPresets = savePresetToLibrary(autoTitle, generated.config, generated.additionalInfo)
-
-      if (mode === 'create') {
-        songName = ''
-        artistName = ''
-        instrumentName = ''
-        additionalInfo = ''
-      } else {
-        baseConfigJson = formattedJson
-        basePresetLabel = autoTitle
-        refinementPrompt = ''
-      }
-
-      if (mg30Store.isConnected) {
-        const loaded = await mg30Store.loadPresetToDevice(generated.config, autoTitle, {
-          postResetDelayMs: 0,
-          completionDelayMs: 1200,
-          errorPrefix: MG30_MESSAGES.aiLoadError
-        })
-        if (!loaded) return
-      } else {
-        mg30Store.appState = 'ready'
-        mg30Store.status = `Saved "${autoTitle}". Connect MG-30 to load to device.`
-      }
-
-      await goto('/ai-info')
-    } catch (err) {
-      console.error('AI Generate & Load Error:', err)
-      mg30Store.appState = 'ready'
-      mg30Store.status = `${MG30_MESSAGES.aiLoadError}: ${err instanceof Error ? err.message : String(err)}`
+    if (result.savedPresets) {
+      savedPresets = result.savedPresets
+    }
+    if (result.previousConfigBackup !== undefined) {
+      previousConfigBackup = result.previousConfigBackup
+    }
+    if (result.nextBaseConfigJson) {
+      baseConfigJson = result.nextBaseConfigJson
+    }
+    if (result.nextBasePresetLabel) {
+      basePresetLabel = result.nextBasePresetLabel
+    }
+    if (result.resetCreateForm) {
+      songName = ''
+      artistName = ''
+      instrumentName = ''
+      additionalInfo = ''
+    }
+    if (result.resetRefinePrompt) {
+      refinementPrompt = ''
     }
   }
 
@@ -261,29 +198,7 @@
 
   async function handleCopyWebChatPrompt() {
     try {
-      if (mode === 'refine') {
-        if (!parsedBaseConfig || !refinementPrompt.trim()) {
-          mg30Store.status = '⛔ Provide a valid base JSON and refinement request first'
-          return
-        }
-        const prompt = buildWebChatRefinePrompt(parsedBaseConfig, refinementPrompt.trim())
-        await navigator.clipboard.writeText(prompt)
-        mg30Store.status = '📋 Refine prompt copied! Paste into Gemini/ChatGPT'
-        return
-      }
-
-      if (!songName.trim() || !instrumentName.trim()) {
-        mg30Store.status = '⛔ Enter Song and Instrument before copying prompt'
-        return
-      }
-      const prompt = await buildWebChatPrompt(
-        songName.trim(),
-        artistName.trim(),
-        instrumentName.trim(),
-        additionalInfo.trim()
-      )
-      await navigator.clipboard.writeText(prompt)
-      mg30Store.status = '📋 Prompt copied! Paste into Gemini/ChatGPT, then paste the reply in JSON Loader'
+      mg30Store.status = await copyAiWebChatPrompt(currentWorkflowParams())
     } catch (err) {
       mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
     }

@@ -1,7 +1,192 @@
-# Tauri + SvelteKit + TypeScript
+# NUX MG-30 Preset Loader
 
-This template should help get you started developing with Tauri, SvelteKit and TypeScript in Vite.
+A Windows desktop application for editing, organizing, and loading NUX MG-30
+presets. The app combines a SvelteKit/TypeScript interface with a Tauri v2
+Rust backend that communicates with the MG-30 over MIDI and can generate or
+refine presets with Gemini or a local Ollama server.
 
-## Recommended IDE Setup
+The checked-in Tauri bundle configuration produces a Windows NSIS installer.
+Browser end-to-end tests simulate the Tauri bridge and MIDI device; they do not
+replace testing with the desktop app and a physical MG-30.
 
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer).
+## Features
+
+- **JSON Loader (`/`)** — edit and validate MG-30 preset JSON, format pasted
+  configs, undo/redo edits, and reset to the current preset baseline.
+- **Signal chain editor** — choose block models, edit parameters, enable
+  supported effect swaps, configure IR microphones, and reorder the chain.
+- **Preset library** — save presets locally, select or delete saved presets,
+  and import or export JSON files.
+- **Device loading** — send model, parameter, bypass, swap, and chain-order
+  commands to a connected MG-30.
+- **AI Loader (`/ai-loader`)** — create or refine a tone using Gemini or Ollama,
+  or copy a prompt for use with a web-based AI service.
+- **AI Additional Info (`/ai-info`)** — view reasoning and the last generated
+  JSON output.
+
+## Requirements
+
+For frontend development and tests:
+
+- Node.js `^20.19.0` or `>=22.12.0` (required by the installed Vite version).
+- npm.
+
+For the Tauri desktop app on Windows:
+
+- Rust stable toolchain.
+- Microsoft C++ build tools (Visual Studio Build Tools with the C++ desktop
+  workload).
+- Microsoft Edge WebView2 Runtime.
+- The NUX MG-30 USB MIDI driver, if required by your Windows installation.
+
+See the official [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+for platform-specific setup details.
+
+## Setup
+
+Clone the repository and install the locked dependencies:
+
+```powershell
+git clone https://github.com/feril68/nux-mg30-loader-tauri.git
+cd nux-mg30-loader-tauri
+npm ci
+```
+
+Start the full desktop app in development mode:
+
+```powershell
+npm run tauri -- dev
+```
+
+Tauri starts the Vite development server on `http://localhost:1420`. The app
+needs Tauri's native bridge for MIDI and file operations; running `npm run dev`
+by itself opens only the frontend and does not provide those native commands.
+
+Build the frontend or create the configured Windows installer:
+
+```powershell
+npm run build
+npm run tauri -- build
+```
+
+## Connecting to an MG-30
+
+1. Connect the MG-30 over USB and make sure Windows recognizes it as a MIDI
+   output. Install or update the device driver if it is missing.
+2. Launch the app with `npm run tauri -- dev` or open the packaged application.
+3. The app periodically searches for a MIDI output whose name contains
+   `MG-30` (case-insensitive) and connects when it finds one.
+4. Edit or select a preset, then choose **LOAD TO DEVICE**.
+
+The application sends MIDI control-change and SysEx messages. Browser tests
+mock these messages; a final device smoke test is still needed to verify the
+driver, physical connection, and device response.
+
+## AI providers
+
+Open **AI SETTINGS** on the AI Loader page and choose a provider:
+
+- **Gemini** — create an API key in
+  [Google AI Studio](https://aistudio.google.com/app/apikey), then enter the
+  key and model in AI Settings. The backend sends requests to Google's
+  Generative Language API, so an internet connection is required.
+- **Ollama (Local)** — enter a model available to your Ollama installation.
+  Ollama must be running locally at `http://127.0.0.1:11434`, which is the
+  backend's configured endpoint. Pull a model first with `ollama pull <model>`
+  and start the service with `ollama serve` if it is not already running.
+
+AI settings, saved presets, generated JSON, and additional information are
+stored in the app's local web storage. The Gemini API key is stored there by
+the app and is not encrypted by the app; do not share the app profile or
+include secrets in source control. Prompts sent through Gemini go to Google's
+service; Ollama requests go to the local Ollama service. **COPY PROMPT FOR WEB
+CHAT** only prepares a prompt for you to paste into a service of your choice.
+
+## Preset JSON
+
+The JSON Loader expects an object containing `chainOrder` and all ten required
+effect block objects: `wah`, `compressor`, `efx`, `amp`, `ir`, `eq`,
+`noiseGate`, `mod`, `delay`, and `reverb`. `chainOrder` contains the nine
+movable blocks (all except `wah`). Each block must be an object; unused blocks
+can be empty objects. Model and parameter names are case-sensitive and must
+match the MG-30 dictionaries used by the app.
+
+The following is a valid minimal structure:
+
+```json
+{
+  "reorderMode": "fast",
+  "chainOrder": [
+    "noiseGate",
+    "compressor",
+    "efx",
+    "amp",
+    "ir",
+    "eq",
+    "mod",
+    "delay",
+    "reverb"
+  ],
+  "wah": {},
+  "compressor": {},
+  "efx": {},
+  "amp": {},
+  "ir": {},
+  "eq": {},
+  "noiseGate": {},
+  "mod": {},
+  "delay": {},
+  "reverb": {}
+}
+```
+
+## Tests and checks
+
+```powershell
+npm test
+npm run test:coverage
+npm run test:e2e
+npm run check
+npm run build
+```
+
+- `npm test` runs Vitest unit and component tests.
+- `npm run test:coverage` generates a coverage summary and an HTML report in
+  `coverage/`.
+- `npm run test:e2e` starts the Vite server and runs the Playwright Chromium
+  browser tests. Install Chromium once on each machine with:
+
+  ```powershell
+  npx playwright install chromium
+  ```
+
+- `npm run check` runs Svelte and TypeScript diagnostics.
+- `npm run build` builds the frontend. `npm run tauri -- build` packages the
+  desktop app.
+
+The automated browser tests mock Tauri and MIDI, so they require neither an
+MG-30 nor AI-provider credentials. They do not test the native Rust commands
+against real drivers, Gemini, Ollama, or hardware.
+
+## License
+
+This project is released under the [MIT License](./LICENSE). You may use,
+modify, distribute, sublicense, and sell copies of the project, provided you
+include the copyright and license notice. The software is provided without
+warranty or liability; see [LICENSE](./LICENSE) for the full terms.
+
+## Project layout
+
+```text
+src/
+  routes/             JSON Loader, AI Loader, and AI Additional Info pages
+  lib/ai/             AI generation, storage, and workflow logic
+  lib/components/     Shared Svelte UI components
+  lib/json/           JSON paste and editor helpers
+  lib/mg30/           Presets, config editing, MIDI mapping, and state
+  lib/mg30/core/      MIDI engine, scaling, and SysEx helpers
+src-tauri/
+  src/                Rust Tauri commands for MIDI, AI requests, and files
+  resources/          Bundled AI prompt templates
+e2e/                  Playwright browser end-to-end tests
+```

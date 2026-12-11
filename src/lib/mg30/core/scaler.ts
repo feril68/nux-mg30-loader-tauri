@@ -17,15 +17,18 @@ export const scaleToMidi = (
     max = parseFloat(match[2]);
   }
 
+  const clampedValue = Math.min(max, Math.max(min, inputValue));
+
   if (parameterName.includes("Cut")) {
-    const logMin = Math.log10(min === 0 ? 1 : min);
+    const effectiveMin = min === 0 ? 1 : min;
+    const logMin = Math.log10(effectiveMin);
     const logMax = Math.log10(max);
-    const logInput = Math.log10(Math.max(inputValue, min === 0 ? 1 : min));
+    const logInput = Math.log10(Math.max(clampedValue, effectiveMin));
 
     return Math.trunc(((logInput - logMin) / (logMax - logMin)) * 100);
   }
 
-  const percentage = (inputValue - min) / (max - min);
+  const percentage = (clampedValue - min) / (max - min);
 
   return Math.trunc(percentage * 100);
 };

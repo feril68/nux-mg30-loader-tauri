@@ -6,6 +6,9 @@ node_modules/
 build/
 dist/
 .vite/
+/coverage/
+/test-results/
+/playwright-report/
 
 # Rust & Tauri build artifacts
 src-tauri/target/

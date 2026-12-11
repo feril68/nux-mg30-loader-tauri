@@ -1,13 +1,23 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
-// @ts-expect-error type error without @types/node package
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import process from "node:process";
+import { fileURLToPath, URL } from "node:url";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [sveltekit()],
+  plugins: [
+    sveltekit({
+      adapter: adapter({ fallback: "index.html" }),
+      preprocess: vitePreprocess(),
+    }),
+  ],
   resolve: {
+    alias: {
+      $lib: fileURLToPath(new URL("./src/lib", import.meta.url)),
+    },
     conditions: ["browser"],
   },
 

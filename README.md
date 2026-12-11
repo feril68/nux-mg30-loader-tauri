@@ -28,7 +28,7 @@ replace testing with the desktop app and a physical MG-30.
 
 For frontend development and tests:
 
-- Node.js `^20.19.0` or `>=22.12.0` (required by the installed Vite version).
+- Node.js `>=22.17.0` (required by the installed SvelteKit version).
 - npm.
 
 For the Tauri desktop app on Windows:

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MODEL_BASE_DICT } from '$lib/mg30/constants'
+  import { MODEL_BASE_DICT, BLOCK_LABELS } from '$lib/mg30/constants'
   import type { EffectBlock, MG30FullConfig } from '$lib/mg30/types/mg30'
   import {
     getActiveParamsForConfigBlock,
@@ -30,19 +30,6 @@
     onIrMicChange,
     onSliderInput
   }: Props = $props()
-
-  const BLOCK_LABELS: Record<EffectBlock, string> = {
-    noiseGate: 'GATE',
-    compressor: 'COMP',
-    efx: 'EFX',
-    amp: 'AMP',
-    ir: 'IR CAB',
-    eq: 'EQ',
-    mod: 'MOD',
-    delay: 'DLY',
-    reverb: 'RVB',
-    wah: 'WAH'
-  }
 
   const IR_MIC_TYPES = Object.keys(MODEL_BASE_DICT.ir.irMicType)
   const IR_MIC_POSITIONS = Object.keys(MODEL_BASE_DICT.ir.irMicPosition)

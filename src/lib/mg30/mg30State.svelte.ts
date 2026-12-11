@@ -15,7 +15,7 @@ class MG30Store {
   activePresetName = $state<string>("starlift-clean");
 
   private controller = new MG30Controller();
-  private initialized = false;
+  private isConnecting = false;
 
   setActivePreset(config: MG30FullConfig, name?: string) {
     this.activeConfig = JSON.parse(JSON.stringify(config)) as MG30FullConfig;
@@ -26,22 +26,38 @@ class MG30Store {
   }
 
   async init() {
-    if (this.initialized) return;
-    this.initialized = true;
+    if (this.isConnecting) return;
+    this.isConnecting = true;
+    this.appState = "initializing";
+    this.status = MG30_MESSAGES.searching;
 
-    await this.controller.init(() => {
+    try {
+      await this.controller.init(() => {
+        this.isConnected = this.controller.isConnected;
+        if (this.isConnected) {
+          this.status = MG30_MESSAGES.connected;
+          if (this.appState === "initializing") {
+            this.appState = "ready";
+          }
+        } else {
+          this.status = MG30_MESSAGES.disconnected;
+          if (this.appState !== "loading") {
+            this.appState = "initializing";
+          }
+        }
+      });
+
       this.isConnected = this.controller.isConnected;
-      if (this.isConnected && this.appState === "initializing") {
+
+      if (this.isConnected) {
         this.status = MG30_MESSAGES.connected;
         this.appState = "ready";
-      } else if (!this.isConnected) {
+      } else {
         this.status = MG30_MESSAGES.disconnected;
+        this.appState = "initializing";
       }
-    });
-
-    if (!this.isConnected) {
-      this.appState = "ready";
-      this.status = MG30_MESSAGES.disconnected;
+    } finally {
+      this.isConnecting = false;
     }
   }
 

@@ -60,60 +60,7 @@
           </div>
         </div>
       </header>
-
       {@render content()}
-
-      <footer>
-        {@render footer()}
-      </footer>
-    </div>
-  {/if}
-</div>
-
-<!-- Keep your exact <style> block from Step 6 unchanged -->
-
-<div class="app-wrapper">
-  {#if isInitializingOrLoading}
-    <div class="overlay">
-      <div class="loader-content">
-        <div class="spinner"></div>
-        <p class="status-text">{mg30Store.status}</p>
-        {#if mg30Store.appState === 'initializing'}
-          <p class="sub-text">Please ensure your NUX MG-30 is connected via USB.</p>
-        {/if}
-      </div>
-    </div>
-  {:else}
-    <div class="container">
-      <header>
-        <h1>{title}</h1>
-        <div class="header-right">
-          <nav class="nav-switch">
-            <button
-              type="button"
-              class="nav-link"
-              class:active={page.url.pathname === '/'}
-              onclick={() => goto('/')}
-            >
-              JSON Loader
-            </button>
-            <button
-              type="button"
-              class="nav-link"
-              class:active={page.url.pathname === '/ai-loader'}
-              onclick={() => goto('/ai-loader')}
-            >
-              AI Loader
-            </button>
-          </nav>
-          <div class="status-badge" class:connected={mg30Store.isConnected}>
-            {mg30Store.status}
-          </div>
-        </div>
-      </header>
-
-      {@render content()}
-
       <footer>
         {@render footer()}
       </footer>

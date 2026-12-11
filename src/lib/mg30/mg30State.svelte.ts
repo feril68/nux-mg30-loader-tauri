@@ -1,6 +1,6 @@
 import { MG30Controller } from "./MG30Controller";
 import { MG30_MESSAGES } from "./constants";
-import type { MG30FullConfig } from "./types/mg30";
+import type { EffectBlock, MG30FullConfig } from "./types/mg30";
 import { saveGeneratedJsonOutput } from "../ai/storage";
 
 export type AppState = "initializing" | "ready" | "loading";
@@ -18,7 +18,7 @@ class MG30Store {
   private initialized = false;
 
   setActivePreset(config: MG30FullConfig, name?: string) {
-    this.activeConfig = structuredClone(config);
+    this.activeConfig = JSON.parse(JSON.stringify(config)) as MG30FullConfig;
     if (name !== undefined && name.trim()) {
       this.activePresetName = name.trim();
     }
@@ -48,6 +48,26 @@ class MG30Store {
   async loadConfig(config: MG30FullConfig, name?: string) {
     this.setActivePreset(config, name);
     await this.controller.loadConfig(config);
+  }
+
+  setBlockModel(
+    block: EffectBlock,
+    modelName: string,
+    modelSourceBlock: EffectBlock = block,
+  ) {
+    if (!this.isConnected) return;
+    this.controller.setBlockModel(block, modelName, modelSourceBlock);
+  }
+
+  setBlockParam(
+    block: EffectBlock,
+    model: string,
+    param: string,
+    rawValue: number | string,
+    modelSourceBlock: EffectBlock = block,
+  ) {
+    if (!this.isConnected) return;
+    this.controller.setParam(block, model, param, rawValue, modelSourceBlock);
   }
 
   async resetAllBypass(): Promise<boolean> {

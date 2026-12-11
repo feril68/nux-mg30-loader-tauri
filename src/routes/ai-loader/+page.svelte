@@ -59,9 +59,10 @@
   let isGeminiSelected = $derived(provider === 'gemini')
 
   let parsedBaseConfig = $derived.by<MG30FullConfig | null>(() => {
-    if (!baseConfigJson.trim()) return null
+    const trimmed = baseConfigJson.trim()
+    if (!trimmed) return null
     try {
-      const parsed = JSON.parse(baseConfigJson) as Record<string, unknown>
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>
       const { cleaned } = stripPresetMetadata(parsed)
       return isMG30FullConfigLike(cleaned) ? (cleaned as MG30FullConfig) : null
     } catch {
@@ -70,20 +71,24 @@
   })
 
   let disableGenerate = $derived(
-    (isGeminiSelected && !geminiApiKey.trim()) ||
+    mg30Store.appState === 'loading' ||
+      (isGeminiSelected && !geminiApiKey.trim()) ||
       (mode === 'refine' && (!parsedBaseConfig || !refinementPrompt.trim()))
   )
 
-  function syncBaseConfigFromStorage() {
+  function syncBaseConfigFromStorage(force = false) {
     savedPresets = loadSavedPresets()
+    if (!force && baseConfigJson.trim()) return
+
     if (mg30Store.activeConfig) {
       baseConfigJson = JSON.stringify(mg30Store.activeConfig, null, 2)
       selectedBasePresetId = '__last__'
       basePresetLabel = mg30Store.activePresetName || 'Active Editor Patch'
       return
     }
-    const lastRaw = loadGeneratedJsonOutput()
-    if (lastRaw.trim()) {
+
+    const lastRaw = loadGeneratedJsonOutput().trim()
+    if (lastRaw) {
       baseConfigJson = lastRaw
       selectedBasePresetId = '__last__'
       basePresetLabel = 'Last Generated Patch'
@@ -100,15 +105,22 @@
     geminiApiKey = settings.geminiApiKey
     geminiModel = settings.geminiModel
     ollamaModel = settings.ollamaModel
-    syncBaseConfigFromStorage()
+    syncBaseConfigFromStorage(true)
   })
 
   function handleSelectBasePreset() {
     if (selectedBasePresetId === '__last__') {
-      baseConfigJson = loadGeneratedJsonOutput()
-      basePresetLabel = 'Last Generated Patch'
+      const lastRaw = loadGeneratedJsonOutput().trim()
+      if (lastRaw) {
+        baseConfigJson = lastRaw
+        basePresetLabel = 'Last Generated Patch'
+      } else if (mg30Store.activeConfig) {
+        baseConfigJson = JSON.stringify(mg30Store.activeConfig, null, 2)
+        basePresetLabel = mg30Store.activePresetName || 'Active Editor Patch'
+      }
       return
     }
+
     const found = savedPresets.find((p) => p.id === selectedBasePresetId)
     if (found) {
       baseConfigJson = JSON.stringify(found.config, null, 2)
@@ -139,6 +151,8 @@
   }
 
   async function handleGenerateAndLoad() {
+    if (mg30Store.appState === 'loading') return
+
     if (provider === 'gemini' && !geminiApiKey.trim()) {
       mg30Store.status = '❌ Gemini API key is required'
       return
@@ -295,7 +309,7 @@
             class:active={mode === 'refine'}
             onclick={() => {
               mode = 'refine'
-              if (!baseConfigJson.trim()) syncBaseConfigFromStorage()
+              syncBaseConfigFromStorage(false)
             }}
           >
             REFINE CURRENT PATCH

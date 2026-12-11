@@ -6,7 +6,6 @@
   import SignalChainStrip from '$lib/components/SignalChainStrip.svelte'
   import BlockEditorDrawer from '$lib/components/BlockEditorDrawer.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
-  import { createJsonHistory } from '$lib/mg30/jsonHistory.svelte'
   import type { EffectBlock, MG30FullConfig } from '$lib/mg30/types/mg30'
   import { getBlockModelName, irCabinetHasMic } from '$lib/mg30/blockHelpers'
   import {
@@ -43,6 +42,7 @@
   } from '$lib/ai/storage'
 
   const DEFAULT_PRESET_NAME = 'starlift-clean'
+  const MAX_HISTORY = 50
 
   const defaultJson: MG30FullConfig = {
     reorderMode: 'fast',
@@ -102,7 +102,12 @@
     return JSON.stringify(defaultJson, null, 4)
   }
 
-  const history = createJsonHistory(resolveInitialJsonText())
+  const initialJson = resolveInitialJsonText()
+  let jsonText = $state(initialJson)
+  let baselineJson = $state(initialJson)
+  let undoStack = $state<string[]>([])
+  let redoStack = $state<string[]>([])
+  let lastCommittedJson = initialJson
 
   let savedPresets = $state<SavedPreset[]>([])
   let selectedPresetId = $state('')
@@ -113,8 +118,62 @@
     savedPresets = loadSavedPresets()
   })
 
+  function pushUndoSnapshot(snapshot: string) {
+    undoStack = [...undoStack.slice(-(MAX_HISTORY - 1)), snapshot]
+    redoStack = []
+  }
+
+  function setJsonWithHistory(nextJson: string) {
+    if (nextJson === jsonText) return
+    pushUndoSnapshot(jsonText)
+    jsonText = nextJson
+    lastCommittedJson = nextJson
+  }
+
+  function setNewPresetBaseline(nextJson: string) {
+    baselineJson = nextJson
+    undoStack = []
+    redoStack = []
+    jsonText = nextJson
+    lastCommittedJson = nextJson
+  }
+
+  function commitManualTextareaSnapshot() {
+    if (jsonText !== lastCommittedJson) {
+      pushUndoSnapshot(lastCommittedJson)
+      lastCommittedJson = jsonText
+    }
+  }
+
+  function handleUndo() {
+    if (undoStack.length === 0) return
+    const previous = undoStack[undoStack.length - 1]
+    undoStack = undoStack.slice(0, -1)
+    redoStack = [...redoStack, jsonText]
+    jsonText = previous
+    lastCommittedJson = previous
+  }
+
+  function handleRedo() {
+    if (redoStack.length === 0) return
+    const next = redoStack[redoStack.length - 1]
+    redoStack = redoStack.slice(0, -1)
+    undoStack = [...undoStack, jsonText]
+    jsonText = next
+    lastCommittedJson = next
+  }
+
+  function handleResetToPresetBaseline() {
+    jsonText = baselineJson
+    lastCommittedJson = baselineJson
+    undoStack = []
+    redoStack = []
+    const label = presetNameInput.trim() || 'current preset'
+    mg30Store.status = `↺ Reset "${label}" to its saved state`
+  }
+
   let warningState = $derived.by(() => {
-    const source = history.value.trim()
+    const source = jsonText.trim()
     if (!source) {
       return {
         message: 'JSON is empty. Paste or type a valid MG-30 config to enable loading.',
@@ -147,8 +206,9 @@
   })
 
   $effect(() => {
-    if (warningState.parsedConfig) {
-      mg30Store.setActivePreset(warningState.parsedConfig, presetNameInput)
+    const cfg = warningState.parsedConfig
+    if (cfg) {
+      mg30Store.setActivePreset(cfg, presetNameInput)
     }
   })
 
@@ -158,11 +218,12 @@
       : DEFAULT_MG30_CHAIN
   )
 
+  let isModifiedFromBaseline = $derived(jsonText !== baselineJson)
   let canLoadToDevice = $derived(mg30Store.isConnected && !warningState.message)
 
   function commitConfigUpdate(nextConfig: MG30FullConfig | null) {
     if (!nextConfig) return
-    history.setJsonWithHistory(JSON.stringify(nextConfig, null, 4))
+    setJsonWithHistory(JSON.stringify(nextConfig, null, 4))
   }
 
   function handleReorder(sourceBlock: EffectBlock, targetBlock: EffectBlock) {
@@ -252,11 +313,11 @@
   }
 
   function tryFormatEditorJson() {
-    const formatted = formatPastedJsonIf(history.value, isMG30FullConfigLike)
+    const formatted = formatPastedJsonIf(jsonText, isMG30FullConfigLike)
     if (formatted) {
-      history.setJsonWithHistory(formatted)
+      setJsonWithHistory(formatted)
     } else {
-      history.commitManualTextareaSnapshot()
+      commitManualTextareaSnapshot()
     }
   }
 
@@ -267,13 +328,13 @@
       tryFormatEditorJson()
     } else if (isMod && !event.shiftKey && event.key.toLowerCase() === 'z') {
       event.preventDefault()
-      history.undo()
+      handleUndo()
     } else if (
       (isMod && event.key.toLowerCase() === 'y') ||
       (isMod && event.shiftKey && event.key.toLowerCase() === 'z')
     ) {
       event.preventDefault()
-      history.redo()
+      handleRedo()
     }
   }
 
@@ -289,7 +350,7 @@
       }
       if (extracted.formattedJson) {
         selectedPresetId = ''
-        history.setNewPresetBaseline(extracted.formattedJson)
+        setNewPresetBaseline(extracted.formattedJson)
         saveGeneratedJsonOutput(extracted.formattedJson)
         if (extracted.notes) {
           saveAdditionalInfo(extracted.notes)
@@ -298,7 +359,7 @@
           ? '✅ Extracted JSON & saved tone reasoning to AI Info'
           : '✅ Extracted and formatted JSON from chat reply'
       } else {
-        history.setJsonWithHistory(extracted.rawJson)
+        setJsonWithHistory(extracted.rawJson)
         if (extracted.notes) {
           saveAdditionalInfo(extracted.notes)
         }
@@ -310,7 +371,7 @@
     const formatted = formatPastedJsonIf(pastedText, isMG30FullConfigLike)
     if (formatted) {
       selectedPresetId = ''
-      history.setNewPresetBaseline(formatted)
+      setNewPresetBaseline(formatted)
       event.preventDefault()
       return
     }
@@ -333,7 +394,7 @@
     }
 
     presetNameInput = name
-    history.setNewPresetBaseline(JSON.stringify(config, null, 4))
+    setNewPresetBaseline(JSON.stringify(config, null, 4))
     mg30Store.setActivePreset(config, name)
 
     if (mg30Store.isConnected) {
@@ -348,12 +409,13 @@
       mg30Store.status = '⛔ Fix JSON errors before saving preset'
       return
     }
-    const trimmedName = presetNameInput.trim()
-    savedPresets = savePresetToLibrary(presetNameInput, warningState.parsedConfig)
+    const trimmedName = presetNameInput.trim() || DEFAULT_PRESET_NAME
+    presetNameInput = trimmedName
+    savedPresets = savePresetToLibrary(trimmedName, warningState.parsedConfig)
     const saved = savedPresets.find((p) => p.name.toLowerCase() === trimmedName.toLowerCase())
     if (saved) selectedPresetId = saved.id
-    history.setNewPresetBaseline(JSON.stringify(warningState.parsedConfig, null, 4))
-    mg30Store.setActivePreset(warningState.parsedConfig, presetNameInput)
+    setNewPresetBaseline(JSON.stringify(warningState.parsedConfig, null, 4))
+    mg30Store.setActivePreset(warningState.parsedConfig, trimmedName)
     mg30Store.status = `✅ Saved "${trimmedName}"`
   }
 
@@ -381,18 +443,12 @@
       savedPresets = savePresetToLibrary(name, config)
       const imported = savedPresets.find((p) => p.name.toLowerCase() === name.trim().toLowerCase())
       if (imported) selectedPresetId = imported.id
-      history.setNewPresetBaseline(JSON.stringify(config, null, 4))
+      setNewPresetBaseline(JSON.stringify(config, null, 4))
       mg30Store.setActivePreset(config, name)
       mg30Store.status = `✅ Imported "${name}"`
     } catch (err) {
       mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
     }
-  }
-
-  function handleResetToPresetBaseline() {
-    history.resetToBaseline()
-    const label = presetNameInput.trim() || 'current preset'
-    mg30Store.status = `↺ Reset "${label}" to its saved state`
   }
 </script>
 
@@ -405,17 +461,17 @@
       disabledSelect={mg30Store.appState === 'loading'}
       disableSave={!!warningState.message}
       disableExport={!!warningState.message}
-      canUndo={history.canUndo}
-      canRedo={history.canRedo}
-      canReset={history.isModifiedFromBaseline || history.canUndo || history.canRedo}
+      canUndo={undoStack.length > 0}
+      canRedo={redoStack.length > 0}
+      canReset={isModifiedFromBaseline || undoStack.length > 0 || redoStack.length > 0}
       onSelectPreset={handleSelectPreset}
       onNameInput={(name) => (presetNameInput = name)}
       onSave={handleSaveCurrentPreset}
       onDelete={handleDeleteSelectedPreset}
       onImportFile={handleImportFile}
       onExport={handleExportJson}
-      onUndo={history.undo}
-      onRedo={history.redo}
+      onUndo={handleUndo}
+      onRedo={handleRedo}
       onReset={handleResetToPresetBaseline}
     />
 
@@ -442,7 +498,7 @@
 
     <div class="editor-container">
       <textarea
-        bind:value={history.value}
+        bind:value={jsonText}
         spellcheck="false"
         class="json-area"
         onpaste={handlePaste}

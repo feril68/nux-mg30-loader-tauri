@@ -3,7 +3,7 @@
   import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
   import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
-  import { MG30_MESSAGES, MODEL_BASE_DICT, KNOB_SCALE } from '$lib/mg30/constants'
+  import { MODEL_BASE_DICT, KNOB_SCALE } from '$lib/mg30/constants'
   import type { EffectBlock, MG30FullConfig } from '$lib/mg30/types/mg30'
   import {
     getModelSourceBlock,
@@ -539,33 +539,12 @@
   }
 
   let canLoadToDevice = $derived(mg30Store.isConnected && !warningState.message)
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-  async function loadConfigToDevice(parsedConfig: MG30FullConfig, presetName: string) {
-    if (!mg30Store.isConnected) return
-    try {
-      mg30Store.appState = 'loading'
-      const resetOk = await mg30Store.resetAllBypass()
-      if (!resetOk) {
-        await mg30Store.loadConfig(parsedConfig, presetName)
-      } else {
-        await wait(600)
-        mg30Store.status = MG30_MESSAGES.sendingToDevice
-        await mg30Store.loadConfig(parsedConfig, presetName)
-      }
-      mg30Store.status = MG30_MESSAGES.loadSuccess
-      await wait(1500)
-      mg30Store.appState = 'ready'
-      mg30Store.status = MG30_MESSAGES.connected
-    } catch (err) {
-      mg30Store.appState = 'ready'
-      mg30Store.status = `${MG30_MESSAGES.jsonLoadError}: ${err instanceof Error ? err.message : String(err)}`
-    }
-  }
 
   async function handleLoadToDevice() {
     if (!canLoadToDevice || !warningState.parsedConfig) return
-    await loadConfigToDevice(warningState.parsedConfig, presetNameInput)
+    await mg30Store.loadPresetToDevice(warningState.parsedConfig, presetNameInput, {
+      completionDelayMs: 1500
+    })
   }
 
   function tryFormatEditorJson() {
@@ -659,7 +638,7 @@
     mg30Store.setActivePreset(config, name)
 
     if (mg30Store.isConnected) {
-      await loadConfigToDevice(config, name)
+      await mg30Store.loadPresetToDevice(config, name, { completionDelayMs: 1500 })
     } else {
       mg30Store.status = `Loaded "${name}" into editor. Connect MG-30 to load to device.`
     }

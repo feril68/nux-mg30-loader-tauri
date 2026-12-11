@@ -1,5 +1,6 @@
 import { MG30Controller } from "./MG30Controller";
-import { MG30_MESSAGES } from "./constants";
+import { wait } from "$lib/utils/delay";
+import { MG30_MESSAGES } from "$lib/mg30/constants";
 import type { EffectBlock, MG30FullConfig } from "./types/mg30";
 import { saveGeneratedJsonOutput } from "../ai/storage";
 
@@ -94,6 +95,47 @@ class MG30Store {
       return true;
     } finally {
       this.isResettingBypass = false;
+    }
+  }
+
+  async loadPresetToDevice(
+    config: MG30FullConfig,
+    presetName?: string,
+    options?: {
+      postResetDelayMs?: number;
+      completionDelayMs?: number;
+      errorPrefix?: string;
+    },
+  ): Promise<boolean> {
+    if (!this.isConnected) return false;
+
+    const postResetDelayMs = options?.postResetDelayMs ?? 600;
+    const completionDelayMs = options?.completionDelayMs ?? 1200;
+    const errorPrefix = options?.errorPrefix ?? MG30_MESSAGES.jsonLoadError;
+
+    try {
+      this.appState = "loading";
+      const resetOk = await this.resetAllBypass();
+
+      if (resetOk && postResetDelayMs > 0) {
+        await wait(postResetDelayMs);
+      }
+
+      this.status = MG30_MESSAGES.sendingToDevice;
+      await this.loadConfig(config, presetName);
+      this.status = MG30_MESSAGES.loadSuccess;
+
+      if (completionDelayMs > 0) {
+        await wait(completionDelayMs);
+      }
+
+      this.appState = "ready";
+      this.status = MG30_MESSAGES.connected;
+      return true;
+    } catch (err) {
+      this.appState = "ready";
+      this.status = `${errorPrefix}: ${err instanceof Error ? err.message : String(err)}`;
+      return false;
     }
   }
 }

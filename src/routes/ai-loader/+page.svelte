@@ -143,8 +143,6 @@
     mg30Store.status = '✅ AI settings saved'
   }
 
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
   async function handleGenerateAndLoad() {
     if (provider === 'gemini' && !geminiApiKey.trim()) {
       mg30Store.status = '❌ Gemini API key is required'
@@ -185,10 +183,10 @@
           ? await refineConfig(parsedBaseConfig, refinementPrompt.trim(), settings)
           : await generateConfig(songName, artistName, instrumentName, additionalInfo, settings)
 
-      await mg30Store.resetAllBypass()
-      mg30Store.status = MG30_MESSAGES.sendingToDevice
-      await mg30Store.loadConfig(generated.config)
-      mg30Store.status = MG30_MESSAGES.loadSuccess
+      const autoTitle =
+        mode === 'refine'
+          ? `${basePresetLabel} (Refined)`
+          : `${artistName ? artistName + ' - ' : ''}${songName} (${instrumentName})`
 
       const formattedJson = JSON.stringify(
         { ...generated.config, additionalInfo: generated.additionalInfo },
@@ -198,12 +196,6 @@
 
       saveAdditionalInfo(generated.additionalInfo?.trim() || 'No additionalInfo was provided by AI.')
       saveGeneratedJsonOutput(formattedJson)
-
-      const autoTitle =
-        mode === 'refine'
-          ? `${basePresetLabel} (Refined)`
-          : `${artistName ? artistName + ' - ' : ''}${songName} (${instrumentName})`
-
       savedPresets = savePresetToLibrary(autoTitle, generated.config, generated.additionalInfo)
 
       if (mode === 'create') {
@@ -217,9 +209,18 @@
         refinementPrompt = ''
       }
 
-      await wait(1200)
-      mg30Store.appState = 'ready'
-      mg30Store.status = MG30_MESSAGES.connected
+      if (mg30Store.isConnected) {
+        const loaded = await mg30Store.loadPresetToDevice(generated.config, autoTitle, {
+          postResetDelayMs: 0,
+          completionDelayMs: 1200,
+          errorPrefix: MG30_MESSAGES.aiLoadError
+        })
+        if (!loaded) return
+      } else {
+        mg30Store.appState = 'ready'
+        mg30Store.status = `Saved "${autoTitle}". Connect MG-30 to load to device.`
+      }
+
       await goto('/ai-info')
     } catch (err) {
       console.error('AI Generate & Load Error:', err)
@@ -230,18 +231,22 @@
 
   async function handleRevertPrevious() {
     if (!previousConfigBackup) return
-    try {
-      mg30Store.appState = 'loading'
-      await mg30Store.resetAllBypass()
-      await mg30Store.loadConfig(previousConfigBackup)
-      baseConfigJson = JSON.stringify(previousConfigBackup, null, 2)
-      saveGeneratedJsonOutput(baseConfigJson)
-      previousConfigBackup = null
-      mg30Store.appState = 'ready'
-      mg30Store.status = '↩ Reverted to previous patch'
-    } catch (err) {
-      mg30Store.appState = 'ready'
-      mg30Store.status = `❌ Revert failed: ${err instanceof Error ? err.message : String(err)}`
+    const backup = previousConfigBackup
+    baseConfigJson = JSON.stringify(backup, null, 2)
+    saveGeneratedJsonOutput(baseConfigJson)
+    previousConfigBackup = null
+
+    if (mg30Store.isConnected) {
+      const loaded = await mg30Store.loadPresetToDevice(backup, basePresetLabel, {
+        postResetDelayMs: 0,
+        completionDelayMs: 0,
+        errorPrefix: '❌ Revert failed'
+      })
+      if (loaded) {
+        mg30Store.status = '↩ Reverted to previous patch'
+      }
+    } else {
+      mg30Store.status = '↩ Reverted editor to previous patch'
     }
   }
 

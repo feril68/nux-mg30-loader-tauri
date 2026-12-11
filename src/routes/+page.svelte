@@ -6,18 +6,20 @@
   import { MODEL_BASE_DICT } from '$lib/mg30/constants'
   import type { EffectBlock, MG30FullConfig } from '$lib/mg30/types/mg30'
   import {
-    buildDefaultParamsForModel,
     getActiveParamsForConfigBlock,
     getAvailableModelsForBlock,
     getBlockModelName,
     irCabinetHasMic
   } from '$lib/mg30/blockHelpers'
   import {
-    getModelSourceBlock,
-    getSwapTargetBlock,
-    isSwappableBlock,
-    SWAPPABLE_BLOCKS
-  } from '$lib/mg30/swap'
+    applyBlockModelChangeToConfig,
+    applyBlockParamChangeToConfig,
+    applyChainReorderToConfig,
+    applyIrMicChangeToConfig,
+    applySwapToggleToConfig,
+    DEFAULT_MG30_CHAIN
+  } from '$lib/mg30/configMutations'
+  import { getModelSourceBlock, getSwapTargetBlock, isSwappableBlock } from '$lib/mg30/swap'
   import {
     extractJsonAndNotesFromPaste,
     formatPastedJsonIf,
@@ -41,18 +43,6 @@
     saveAdditionalInfo,
     saveGeneratedJsonOutput
   } from '$lib/ai/storage'
-
-  const DEFAULT_CHAIN: EffectBlock[] = [
-    'noiseGate',
-    'compressor',
-    'efx',
-    'amp',
-    'ir',
-    'eq',
-    'mod',
-    'delay',
-    'reverb'
-  ]
 
   const BLOCK_LABELS: Record<EffectBlock, string> = {
     noiseGate: 'GATE',
@@ -245,15 +235,10 @@
   let chainBlocks = $derived<EffectBlock[]>(
     warningState.parsedConfig?.chainOrder?.length
       ? warningState.parsedConfig.chainOrder
-      : DEFAULT_CHAIN
+      : DEFAULT_MG30_CHAIN
   )
 
   let isModifiedFromBaseline = $derived(jsonText !== baselineJson)
-
-  function hasNonDefaultChainOrder(chainOrder?: EffectBlock[]): boolean {
-    if (!chainOrder || chainOrder.length !== DEFAULT_CHAIN.length) return false
-    return chainOrder.some((b, idx) => b !== DEFAULT_CHAIN[idx])
-  }
 
   function getBlockSummary(block: EffectBlock): { model: string; active: boolean; swapped: boolean } {
     const cfg = warningState.parsedConfig?.[block]
@@ -266,28 +251,14 @@
     }
   }
 
-  function updateConfigAndSyncJson(mutator: (draft: MG30FullConfig) => void) {
-    if (!warningState.parsedConfig) return
-    const draft = structuredClone(warningState.parsedConfig)
-    mutator(draft)
-    setJsonWithHistory(JSON.stringify(draft, null, 4))
+  function commitConfigUpdate(nextConfig: MG30FullConfig | null) {
+    if (!nextConfig) return
+    setJsonWithHistory(JSON.stringify(nextConfig, null, 4))
   }
 
   function handleSwapToggle(block: EffectBlock, nextSwap: boolean) {
-    if (!warningState.parsedConfig || !isSwappableBlock(block)) return
-    const targetBlock = getSwapTargetBlock(block)
-
-    updateConfigAndSyncJson((draft) => {
-      draft[block] = { isSwap: nextSwap }
-
-      if (nextSwap && targetBlock) {
-        draft[targetBlock] = isSwappableBlock(targetBlock) ? { isSwap: false } : {}
-      }
-
-      const anySwapEnabled = SWAPPABLE_BLOCKS.some((b) => Boolean(draft[b]?.isSwap))
-      draft.reorderMode =
-        anySwapEnabled || hasNonDefaultChainOrder(draft.chainOrder) ? 'stable' : 'fast'
-    })
+    if (!warningState.parsedConfig) return
+    commitConfigUpdate(applySwapToggleToConfig(warningState.parsedConfig, block, nextSwap))
   }
 
   function handlePillPointerDown(event: PointerEvent, block: EffectBlock) {
@@ -330,24 +301,13 @@
         return
       }
 
-      if (!sourceBlock || !targetBlock || sourceBlock === targetBlock || !warningState.parsedConfig) {
+      if (!sourceBlock || !targetBlock || !warningState.parsedConfig) {
         return
       }
 
-      updateConfigAndSyncJson((draft) => {
-        const currentOrder = draft.chainOrder?.length ? [...draft.chainOrder] : [...DEFAULT_CHAIN]
-        const fromIndex = currentOrder.indexOf(sourceBlock)
-        const toIndex = currentOrder.indexOf(targetBlock)
-        if (fromIndex === -1 || toIndex === -1) return
-
-        currentOrder.splice(fromIndex, 1)
-        currentOrder.splice(toIndex, 0, sourceBlock)
-        draft.chainOrder = currentOrder
-
-        const anySwapEnabled = SWAPPABLE_BLOCKS.some((b) => Boolean(draft[b]?.isSwap))
-        draft.reorderMode =
-          anySwapEnabled || hasNonDefaultChainOrder(currentOrder) ? 'stable' : 'fast'
-      })
+      commitConfigUpdate(
+        applyChainReorderToConfig(warningState.parsedConfig, sourceBlock, targetBlock)
+      )
     }
 
     window.addEventListener('pointermove', onPointerMove)
@@ -358,29 +318,18 @@
     if (!warningState.parsedConfig) return
     const currentBlockCfg = warningState.parsedConfig[block]
     const sourceBlock = getModelSourceBlock(block, currentBlockCfg)
+    const nextConfig = applyBlockModelChangeToConfig(
+      warningState.parsedConfig,
+      block,
+      newModel,
+      sourceBlock
+    )
+    commitConfigUpdate(nextConfig)
 
     if (block === 'ir') {
       const hasMic = irCabinetHasMic(newModel)
       const nextMicType = currentBlockCfg?.micConfig?.irMicType || 's57'
       const nextMicPos = currentBlockCfg?.micConfig?.irMicPosition || 'center'
-
-      updateConfigAndSyncJson((draft) => {
-        if (!newModel) {
-          draft.ir = {}
-          return
-        }
-        draft.ir = {
-          cabinetName: newModel,
-          cabinetParameter: draft.ir?.cabinetParameter ?? { levelIr: 0, lowCut: 50, highCut: 8000 },
-          micConfig: hasMic
-            ? {
-                irMicType: nextMicType,
-                irMicPosition: nextMicPos
-              }
-            : {}
-        }
-      })
-
       if (newModel) {
         mg30Store.setBlockModel('ir', newModel, 'ir')
         if (hasMic) {
@@ -391,38 +340,18 @@
       return
     }
 
-    updateConfigAndSyncJson((draft) => {
-      const existing = draft[block] ?? {}
-      const swappable = isSwappableBlock(block)
-      if (!newModel) {
-        draft[block] = swappable ? { isSwap: Boolean(existing.isSwap) } : {}
-        return
-      }
-      draft[block] = {
-        ...(swappable ? { isSwap: Boolean(existing.isSwap) } : {}),
-        name: newModel,
-        parameter: buildDefaultParamsForModel(block, newModel, sourceBlock)
-      }
-    })
-
     if (newModel) {
       mg30Store.setBlockModel(block, newModel, sourceBlock)
     }
   }
 
   function handleIrMicChange(field: 'irMicType' | 'irMicPosition', value: string) {
-    const cabModel = getBlockModelName('ir', warningState.parsedConfig?.ir)
-    if (!cabModel || !irCabinetHasMic(cabModel)) return
+    if (!warningState.parsedConfig) return
+    const cabModel = getBlockModelName('ir', warningState.parsedConfig.ir)
+    const nextConfig = applyIrMicChangeToConfig(warningState.parsedConfig, field, value)
+    if (!nextConfig || !cabModel) return
 
-    updateConfigAndSyncJson((draft) => {
-      draft.ir = draft.ir ?? { cabinetName: cabModel }
-      draft.ir.micConfig = {
-        irMicType: draft.ir.micConfig?.irMicType || 's57',
-        irMicPosition: draft.ir.micConfig?.irMicPosition || 'center',
-        [field]: value
-      }
-    })
-
+    commitConfigUpdate(nextConfig)
     mg30Store.setBlockParam('ir', cabModel, field, value, 'ir')
   }
 
@@ -430,33 +359,28 @@
     if (!warningState.parsedConfig) return
     const currentBlockCfg = warningState.parsedConfig[block]
     const sourceBlock = getModelSourceBlock(block, currentBlockCfg)
+    const nextConfig = applyBlockParamChangeToConfig(
+      warningState.parsedConfig,
+      block,
+      paramKey,
+      rawValue
+    )
+    if (!nextConfig) return
+
+    commitConfigUpdate(nextConfig)
 
     if (block === 'ir') {
       const cabModel = getBlockModelName('ir', currentBlockCfg)
-      if (!cabModel) return
-      updateConfigAndSyncJson((draft) => {
-        draft.ir = draft.ir ?? { cabinetName: cabModel }
-        draft.ir.cabinetParameter = {
-          ...(draft.ir.cabinetParameter ?? {}),
-          [paramKey]: rawValue
-        }
-      })
-      mg30Store.setBlockParam('ir', cabModel, paramKey, rawValue, 'ir')
+      if (cabModel) {
+        mg30Store.setBlockParam('ir', cabModel, paramKey, rawValue, 'ir')
+      }
       return
     }
 
     const modelName = getBlockModelName(block, currentBlockCfg)
-    if (!modelName) return
-
-    updateConfigAndSyncJson((draft) => {
-      draft[block] = draft[block] ?? { name: modelName }
-      draft[block]!.parameter = {
-        ...(draft[block]!.parameter ?? {}),
-        [paramKey]: rawValue
-      }
-    })
-
-    mg30Store.setBlockParam(block, modelName, paramKey, rawValue, sourceBlock)
+    if (modelName) {
+      mg30Store.setBlockParam(block, modelName, paramKey, rawValue, sourceBlock)
+    }
   }
 
   let canLoadToDevice = $derived(mg30Store.isConnected && !warningState.message)

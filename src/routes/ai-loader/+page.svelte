@@ -6,28 +6,26 @@
   import NewToneForm from '$lib/components/NewToneForm.svelte'
   import RefinePatchForm from '$lib/components/RefinePatchForm.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
-  import {
-    type SavedPreset,
-    loadSavedPresets
-  } from '$lib/mg30/presetLibrary'
+  import type { SavedPreset } from '$lib/mg30/presetLibrary'
   import { parseCleanMG30Config } from '$lib/mg30/mg30JsonValidation'
   import type { MG30FullConfig } from '$lib/mg30/types/mg30'
   import {
     type AIProvider,
     getDefaultAISettings,
     loadAISettings,
-    loadGeneratedJsonOutput,
-    saveGeneratedJsonOutput,
     saveAISettings
   } from '$lib/ai/storage'
   import {
     type LoaderMode,
+    appendQuickTweak,
     copyAiWebChatPrompt,
+    resolveBasePresetById,
+    resolveInitialBaseConfig,
+    revertPreviousAiConfig,
     runAiGenerateAndLoadWorkflow
   } from '$lib/ai/workflow'
 
   let mode = $state<LoaderMode>('create')
-
   let songName = $state('')
   let artistName = $state('')
   let instrumentName = $state('')
@@ -49,7 +47,6 @@
 
   let isGeminiSelected = $derived(provider === 'gemini')
   let parsedBaseConfig = $derived(parseCleanMG30Config(baseConfigJson))
-
   let disableGenerate = $derived(
     mg30Store.appState === 'loading' ||
       (isGeminiSelected && !geminiApiKey.trim()) ||
@@ -65,62 +62,42 @@
     }
   }
 
-  function syncBaseConfigFromStorage(force = false) {
-    savedPresets = loadSavedPresets()
-    if (!force && baseConfigJson.trim()) return
-
-    if (mg30Store.activeConfig) {
-      baseConfigJson = JSON.stringify(mg30Store.activeConfig, null, 2)
-      selectedBasePresetId = '__last__'
-      basePresetLabel = mg30Store.activePresetName || 'Active Editor Patch'
-      return
-    }
-
-    const lastRaw = loadGeneratedJsonOutput().trim()
-    if (lastRaw) {
-      baseConfigJson = lastRaw
-      selectedBasePresetId = '__last__'
-      basePresetLabel = 'Last Generated Patch'
-    } else if (savedPresets.length > 0) {
-      selectedBasePresetId = savedPresets[0].id
-      baseConfigJson = JSON.stringify(savedPresets[0].config, null, 2)
-      basePresetLabel = savedPresets[0].name
-    }
+  function syncBaseConfig(force = false) {
+    const resolved = resolveInitialBaseConfig(baseConfigJson, force)
+    if (!resolved) return
+    savedPresets = resolved.savedPresets
+    selectedBasePresetId = resolved.selectedBasePresetId
+    baseConfigJson = resolved.baseConfigJson
+    basePresetLabel = resolved.basePresetLabel
   }
 
   onMount(() => {
-    const settings = loadAISettings()
-    provider = settings.provider
-    geminiApiKey = settings.geminiApiKey
-    geminiModel = settings.geminiModel
-    ollamaModel = settings.ollamaModel
-    syncBaseConfigFromStorage(true)
+    try {
+      const settings = loadAISettings()
+      provider = settings.provider
+      geminiApiKey = settings.geminiApiKey
+      geminiModel = settings.geminiModel
+      ollamaModel = settings.ollamaModel
+      syncBaseConfig(true)
+    } catch (err) {
+      console.error('AI Loader mount error:', err)
+      mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
+    }
   })
 
   function handleSelectBasePreset() {
-    if (selectedBasePresetId === '__last__') {
-      const lastRaw = loadGeneratedJsonOutput().trim()
-      if (lastRaw) {
-        baseConfigJson = lastRaw
-        basePresetLabel = 'Last Generated Patch'
-      } else if (mg30Store.activeConfig) {
-        baseConfigJson = JSON.stringify(mg30Store.activeConfig, null, 2)
-        basePresetLabel = mg30Store.activePresetName || 'Active Editor Patch'
-      }
-      return
-    }
-
-    const found = savedPresets.find((p) => p.id === selectedBasePresetId)
-    if (found) {
-      baseConfigJson = JSON.stringify(found.config, null, 2)
-      basePresetLabel = found.name
-    }
+    const next = resolveBasePresetById(
+      selectedBasePresetId,
+      savedPresets,
+      baseConfigJson,
+      basePresetLabel
+    )
+    baseConfigJson = next.baseConfigJson
+    basePresetLabel = next.basePresetLabel
   }
 
   function applyQuickTweak(tweak: string) {
-    refinementPrompt = refinementPrompt.trim()
-      ? `${refinementPrompt.trim()}; ${tweak.toLowerCase()}`
-      : tweak
+    refinementPrompt = appendQuickTweak(refinementPrompt, tweak)
   }
 
   function persistSettings() {
@@ -139,31 +116,22 @@
     mg30Store.status = '✅ AI settings saved'
   }
 
+  function canPersistBeforeRun() {
+    if (provider === 'gemini' && !geminiApiKey.trim()) return false
+    if (mode === 'create' && (!songName.trim() || !instrumentName.trim())) return false
+    if (mode === 'refine' && (!parsedBaseConfig || !refinementPrompt.trim())) return false
+    return true
+  }
+
   async function handleGenerateAndLoad() {
-    const params = currentWorkflowParams()
-    if (params.settings.provider !== 'gemini' || params.settings.geminiApiKey.trim()) {
-      if (
-        !(params.mode === 'create' && (!params.createInput.songName.trim() || !params.createInput.instrumentName.trim())) &&
-        !(params.mode === 'refine' && (!params.refineInput.parsedBaseConfig || !params.refineInput.refinementPrompt.trim()))
-      ) {
-        persistSettings()
-      }
+    if (canPersistBeforeRun()) {
+      persistSettings()
     }
-
     const result = await runAiGenerateAndLoadWorkflow(currentWorkflowParams())
-
-    if (result.savedPresets) {
-      savedPresets = result.savedPresets
-    }
-    if (result.previousConfigBackup !== undefined) {
-      previousConfigBackup = result.previousConfigBackup
-    }
-    if (result.nextBaseConfigJson) {
-      baseConfigJson = result.nextBaseConfigJson
-    }
-    if (result.nextBasePresetLabel) {
-      basePresetLabel = result.nextBasePresetLabel
-    }
+    if (result.savedPresets) savedPresets = result.savedPresets
+    if (result.previousConfigBackup !== undefined) previousConfigBackup = result.previousConfigBackup
+    if (result.nextBaseConfigJson) baseConfigJson = result.nextBaseConfigJson
+    if (result.nextBasePresetLabel) basePresetLabel = result.nextBasePresetLabel
     if (result.resetCreateForm) {
       songName = ''
       artistName = ''
@@ -176,24 +144,12 @@
   }
 
   async function handleRevertPrevious() {
-    if (!previousConfigBackup) return
-    const backup = previousConfigBackup
-    baseConfigJson = JSON.stringify(backup, null, 2)
-    saveGeneratedJsonOutput(baseConfigJson)
-    previousConfigBackup = null
-
-    if (mg30Store.isConnected) {
-      const loaded = await mg30Store.loadPresetToDevice(backup, basePresetLabel, {
-        postResetDelayMs: 0,
-        completionDelayMs: 0,
-        errorPrefix: '❌ Revert failed'
-      })
-      if (loaded) {
-        mg30Store.status = '↩ Reverted to previous patch'
-      }
-    } else {
-      mg30Store.status = '↩ Reverted editor to previous patch'
+    const reverted = await revertPreviousAiConfig(previousConfigBackup, basePresetLabel)
+    if (!reverted.ok) return
+    if (reverted.nextBaseConfigJson) {
+      baseConfigJson = reverted.nextBaseConfigJson
     }
+    previousConfigBackup = null
   }
 
   async function handleCopyWebChatPrompt() {
@@ -224,7 +180,7 @@
             class:active={mode === 'refine'}
             onclick={() => {
               mode = 'refine'
-              syncBaseConfigFromStorage(false)
+              syncBaseConfig(false)
             }}
           >
             REFINE CURRENT PATCH

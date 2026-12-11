@@ -8,7 +8,7 @@
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
   import { JsonLoaderController } from '$lib/mg30/jsonLoaderController.svelte'
 
-  const ctrl = new JsonLoaderController()
+  const ctrl = $state(new JsonLoaderController())
 
   onMount(() => {
     ctrl.mount()
@@ -94,3 +94,59 @@
     />
   {/snippet}
 </MG30PageLayout>
+
+<style>
+  .editor-container {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    margin-bottom: 10px;
+  }
+  .json-area {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 12px;
+    font-family: 'Fira Code', monospace;
+    font-size: 13px;
+    resize: none;
+    box-sizing: border-box;
+    outline: none;
+  }
+  .json-area:focus {
+    border-color: #00ff9d;
+  }
+  .editor-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 6px;
+    min-height: 16px;
+  }
+  .editor-hint {
+    font-size: 11px;
+    color: #8f8f8f;
+    white-space: nowrap;
+  }
+  .editor-warning {
+    font-size: 11px;
+    color: #8f8f8f;
+    visibility: hidden;
+  }
+  .editor-warning.is-visible {
+    visibility: visible;
+  }
+  .editor-warning.is-error {
+    color: #d4d4d4;
+    font-weight: 600;
+  }
+  .editor-warning.is-warning {
+    color: #ffe600;
+  }
+</style>

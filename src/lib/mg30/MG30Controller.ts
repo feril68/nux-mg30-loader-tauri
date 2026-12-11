@@ -9,15 +9,8 @@ import { CC_MAPPING_DICT, MODEL_BASE_DICT } from "./constants";
 import type {
   EffectBlock,
   MG30FullConfig,
-  MG30BlockConfig,
 } from "./types/mg30";
-import {
-  getModelSourceBlock,
-  getSwapTargetBlock,
-  isSwappableBlock,
-  SWAPPABLE_BLOCKS,
-  type SwappableBlock,
-} from "./swap";
+import type { SwappableBlock } from "./swap";
 import {
   resolveModelSelection,
   resolveParameterChange,
@@ -26,6 +19,7 @@ import {
   applyConfiguredChainOrder as sendConfiguredChainOrder,
   type ChainOrderTransport,
 } from "./chainOrderSender";
+import { MG30ConfigLoader } from "./configLoader";
 
 export class MG30Controller {
   private engine = new MG30Engine();
@@ -35,18 +29,17 @@ export class MG30Controller {
     sendSysEx: (bytes) => this.engine.sendSysEx(bytes),
     wait: (ms) => this.wait(ms),
   };
-  private readonly defaultProcessingOrder: EffectBlock[] = [
-    "wah",
-    "noiseGate",
-    "compressor",
-    "efx",
-    "amp",
-    "ir",
-    "eq",
-    "mod",
-    "delay",
-    "reverb",
-  ];
+  private readonly configLoader = new MG30ConfigLoader({
+    isConnected: () => this.ensureConnected(),
+    wait: (ms) => this.wait(ms),
+    setBlockModel: (block, modelName, modelSourceBlock) =>
+      this.setBlockModel(block, modelName, modelSourceBlock),
+    setParam: (block, model, param, value, modelSourceBlock) =>
+      this.setParam(block, model, param, value, modelSourceBlock),
+    applySwapActivation: (block) => this.applySwapActivation(block),
+    applyConfiguredChainOrder: (config) =>
+      this.applyConfiguredChainOrder(config),
+  });
   private readonly bypassSelectSequence: Array<{ cc: number; value: number }> =
     [
       { cc: 1, value: 67 },
@@ -136,14 +129,6 @@ export class MG30Controller {
     });
   }
 
-  private isKnownBlock = (key: string): key is EffectBlock => {
-    return key in MODEL_BASE_DICT;
-  };
-
-  private isSwapEnabled(data: MG30BlockConfig): boolean {
-    return data.isSwap === true;
-  }
-
   private async applySwapActivation(block: SwappableBlock): Promise<void> {
     if (!this.ensureConnected()) return;
 
@@ -176,188 +161,17 @@ export class MG30Controller {
     console.log(`MIDI -> Activated swap for ${block}`);
   }
 
-  private hasSwapConfigured(config: MG30FullConfig): boolean {
-    return SWAPPABLE_BLOCKS.some((block) => {
-      const data = config[block];
-      return !!data && this.isSwapEnabled(data);
-    });
-  }
-
   private async applyConfiguredChainOrder(
     config: MG30FullConfig,
   ): Promise<void> {
     await sendConfiguredChainOrder(
       config,
-      this.isKnownBlock,
+      (key): key is EffectBlock => key in MODEL_BASE_DICT,
       this.chainOrderTransport,
     );
   }
 
-  private resolveSwapOccupancy(
-    config: MG30FullConfig,
-  ): Partial<Record<EffectBlock, SwappableBlock>> {
-    const occupancy: Partial<Record<EffectBlock, SwappableBlock>> = {};
-
-    for (const source of SWAPPABLE_BLOCKS) {
-      const data = config[source];
-      if (!data || !this.isSwapEnabled(data)) continue;
-
-      const target = getSwapTargetBlock(source);
-      if (target) {
-        if (occupancy[target]) {
-          console.warn(
-            `MIDI -> Swap target '${target}' already claimed by '${occupancy[target]}'; ignoring conflicting swap from '${source}'`,
-          );
-          continue;
-        }
-        occupancy[target] = source;
-      }
-    }
-
-    return occupancy;
-  }
-
-  private shouldSkipBlockBySwapOccupancy(
-    block: EffectBlock,
-    config: MG30FullConfig,
-    occupancy: Partial<Record<EffectBlock, SwappableBlock>>,
-  ): boolean {
-    const occupiedBy = occupancy[block];
-    if (!occupiedBy) return false;
-
-    if (!isSwappableBlock(block)) {
-      return false;
-    }
-
-    const blockData = config[block];
-    const blockIsSwapped = !!blockData && this.isSwapEnabled(blockData);
-
-    if (blockIsSwapped) {
-      return false;
-    }
-
-    const sourceData = config[occupiedBy];
-    if (!sourceData?.name || !blockData?.name) {
-      return false;
-    }
-
-    const sourceModelSource = getModelSourceBlock(occupiedBy, sourceData);
-    if (sourceModelSource !== block) {
-      return false;
-    }
-
-    if (sourceData.name !== blockData.name) {
-      return false;
-    }
-
-    console.log(
-      `MIDI -> Skip block ${block}: duplicate model '${blockData.name}' with swapped ${occupiedBy}`,
-    );
-    return true;
-  }
-
   async loadConfig(config: MG30FullConfig): Promise<void> {
-    return this.enqueueMidiTask(async () => {
-      if (!this.ensureConnected()) return;
-
-      const processingOrder = this.defaultProcessingOrder;
-      const hasSwapBlocks = this.hasSwapConfigured(config);
-      const swapOccupancy = this.resolveSwapOccupancy(config);
-
-      if (hasSwapBlocks) {
-        await this.applyConfiguredChainOrder(config);
-        if (!this.ensureConnected()) return;
-      }
-
-      for (const blockKey of processingOrder) {
-        if (!this.ensureConnected()) return;
-
-        if (
-          this.shouldSkipBlockBySwapOccupancy(blockKey, config, swapOccupancy)
-        ) {
-          continue;
-        }
-
-        const data = config[blockKey];
-        if (!data || Object.keys(data).length === 0) continue;
-
-        console.log(`--- Processing Block: ${blockKey} ---`);
-
-        if (blockKey === "ir") {
-          await this.handleIR(data);
-        } else {
-          await this.handleStandard(blockKey, data);
-        }
-
-        await this.wait(MIDI_TIMING.blockApplyDelayMs);
-      }
-
-      if (!hasSwapBlocks) {
-        if (!this.ensureConnected()) return;
-        await this.applyConfiguredChainOrder(config);
-      }
-    });
-  }
-
-  private async handleStandard(
-    block: EffectBlock,
-    data: MG30BlockConfig,
-  ): Promise<void> {
-    if (!data.name || !this.ensureConnected()) return;
-    const modelName = data.name;
-
-    const modelSourceBlock = getModelSourceBlock(block, data);
-
-    if (isSwappableBlock(block) && this.isSwapEnabled(data)) {
-      await this.applySwapActivation(block);
-      if (!this.ensureConnected()) return;
-      await this.wait(MIDI_TIMING.swapPostActivationDelayMs);
-    }
-
-    if (!this.ensureConnected()) return;
-    this.setBlockModel(block, modelName, modelSourceBlock);
-    await this.wait(MIDI_TIMING.blockApplyDelayMs);
-
-    if (data.parameter) {
-      for (const [p, v] of Object.entries(data.parameter)) {
-        if (!this.ensureConnected()) return;
-        this.setParam(block, modelName, p, v, modelSourceBlock);
-        await this.wait(MIDI_TIMING.blockApplyDelayMs);
-      }
-    }
-  }
-
-  private async handleIR(data: MG30BlockConfig): Promise<void> {
-    const name = data.cabinetName;
-    if (!name || !this.ensureConnected()) return;
-
-    this.setBlockModel("ir", name);
-    await this.wait(MIDI_TIMING.blockApplyDelayMs);
-
-    if (data.micConfig) {
-      if (data.micConfig.irMicType) {
-        if (!this.ensureConnected()) return;
-        this.setParam("ir", name, "irMicType", data.micConfig.irMicType);
-        await this.wait(MIDI_TIMING.blockApplyDelayMs);
-      }
-      if (data.micConfig.irMicPosition) {
-        if (!this.ensureConnected()) return;
-        this.setParam(
-          "ir",
-          name,
-          "irMicPosition",
-          data.micConfig.irMicPosition,
-        );
-        await this.wait(MIDI_TIMING.blockApplyDelayMs);
-      }
-    }
-
-    if (data.cabinetParameter) {
-      for (const [p, v] of Object.entries(data.cabinetParameter)) {
-        if (!this.ensureConnected()) return;
-        this.setParam("ir", name, p, v);
-        await this.wait(MIDI_TIMING.blockApplyDelayMs);
-      }
-    }
+    return this.enqueueMidiTask(() => this.configLoader.load(config));
   }
 }

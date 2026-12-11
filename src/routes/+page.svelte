@@ -22,9 +22,9 @@
 <MG30PageLayout title="MG-30 : JSON LOADER">
   {#snippet content()}
     <PresetLibraryBar
-      savedPresets={ctrl.savedPresets}
-      bind:selectedPresetId={ctrl.selectedPresetId}
-      bind:presetNameInput={ctrl.presetNameInput}
+      savedPresets={ctrl.presets.savedPresets}
+      bind:selectedPresetId={ctrl.presets.selectedPresetId}
+      bind:presetNameInput={ctrl.presets.presetNameInput}
       disabledSelect={mg30Store.appState === 'loading'}
       disableSave={!!ctrl.warningState.message}
       disableExport={!!ctrl.warningState.message}
@@ -32,7 +32,7 @@
       canRedo={ctrl.canRedo}
       canReset={ctrl.canReset}
       onSelectPreset={(id) => ctrl.selectPreset(id)}
-      onNameInput={(name) => (ctrl.presetNameInput = name)}
+      onNameInput={(name) => (ctrl.presets.presetNameInput = name)}
       onSave={() => ctrl.saveCurrentPreset()}
       onDelete={() => ctrl.deleteSelectedPreset()}
       onImportFile={(file) => ctrl.importFile(file)}

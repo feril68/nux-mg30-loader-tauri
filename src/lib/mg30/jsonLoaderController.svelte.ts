@@ -1,8 +1,5 @@
 import type { EffectBlock, MG30FullConfig } from "$lib/mg30/types/mg30";
-import {
-  DEFAULT_MG30_CONFIG,
-  DEFAULT_PRESET_NAME,
-} from "$lib/mg30/constants/defaults";
+import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
 import { getBlockModelName, irCabinetHasMic } from "$lib/mg30/blockHelpers";
 import {
   applyBlockModelChangeToConfig,
@@ -14,9 +11,9 @@ import {
 } from "$lib/mg30/configMutations";
 import { getModelSourceBlock } from "$lib/mg30/swap";
 import {
-  extractJsonAndNotesFromPaste,
   formatPastedJsonIf,
 } from "$lib/json/paste";
+import { resolveJsonEditorPaste } from "$lib/json/editorPaste";
 import {
   formatValidationIssuesForDisplay,
   getMG30ValidationIssues,
@@ -24,27 +21,18 @@ import {
   parseCleanMG30Config,
 } from "$lib/mg30/mg30JsonValidation";
 import {
-  type SavedPreset,
-  loadSavedPresets,
-  savePresetToLibrary,
-  deletePresetFromLibrary,
-  exportPresetAsJsonFile,
-  parseImportedPresetFile,
-} from "$lib/mg30/presetLibrary";
-import {
   loadGeneratedJsonOutput,
   saveAdditionalInfo,
   saveGeneratedJsonOutput,
 } from "$lib/ai/storage";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
 import { createJsonHistory } from "$lib/mg30/jsonHistory.svelte";
+import { JsonPresetController } from "$lib/mg30/jsonPresetController.svelte";
 
 export class JsonLoaderController {
   history = createJsonHistory(this.resolveInitialJsonText());
 
-  savedPresets = $state<SavedPreset[]>([]);
-  selectedPresetId = $state("");
-  presetNameInput = $state(mg30Store.activePresetName || DEFAULT_PRESET_NAME);
+  presets = new JsonPresetController();
   selectedBlock = $state<EffectBlock | null>(null);
 
   warningState = $derived.by(() => {
@@ -107,14 +95,14 @@ export class JsonLoaderController {
   );
 
   mount() {
-    this.savedPresets = loadSavedPresets();
+    this.presets.mount();
   }
 
   syncActivePreset() {
     if (this.warningState.parsedConfig) {
       mg30Store.setActivePreset(
         this.warningState.parsedConfig,
-        this.presetNameInput,
+        this.presets.presetNameInput,
       );
     }
   }
@@ -154,7 +142,7 @@ export class JsonLoaderController {
 
   resetToPresetBaseline() {
     this.history.resetToBaseline();
-    const label = this.presetNameInput.trim() || "current preset";
+    const label = this.presets.presetNameInput.trim() || "current preset";
     mg30Store.status = `↺ Reset "${label}" to its saved state`;
   }
 
@@ -190,17 +178,18 @@ export class JsonLoaderController {
     const pastedText = event.clipboardData?.getData("text") ?? "";
     if (!pastedText) return;
 
-    const extracted = extractJsonAndNotesFromPaste(
+    const result = resolveJsonEditorPaste(
       pastedText,
       isMG30FullConfigLike,
     );
-    if (extracted) {
+    if (result.kind === "extracted") {
+      const { payload: extracted } = result;
       event.preventDefault();
       if (extracted.presetName) {
-        this.presetNameInput = extracted.presetName;
+        this.presets.presetNameInput = extracted.presetName;
       }
       if (extracted.formattedJson) {
-        this.selectedPresetId = "";
+        this.presets.selectedPresetId = "";
         this.setNewPresetBaseline(extracted.formattedJson);
         saveGeneratedJsonOutput(extracted.formattedJson);
         if (extracted.notes) {
@@ -219,10 +208,9 @@ export class JsonLoaderController {
       return;
     }
 
-    const formatted = formatPastedJsonIf(pastedText, isMG30FullConfigLike);
-    if (formatted) {
-      this.selectedPresetId = "";
-      this.setNewPresetBaseline(formatted);
+    if (result.kind === "formatted") {
+      this.presets.selectedPresetId = "";
+      this.setNewPresetBaseline(result.json);
       event.preventDefault();
       return;
     }
@@ -348,7 +336,7 @@ export class JsonLoaderController {
     if (!this.canLoadToDevice || !this.warningState.parsedConfig) return;
     await mg30Store.loadPresetToDevice(
       this.warningState.parsedConfig,
-      this.presetNameInput,
+      this.presets.presetNameInput,
       {
         completionDelayMs: 1500,
       },
@@ -358,85 +346,33 @@ export class JsonLoaderController {
   // --- Preset Library Actions ---
 
   async selectPreset(presetId: string) {
-    let config: MG30FullConfig;
-    let name: string;
-    if (!presetId) {
-      config = DEFAULT_MG30_CONFIG;
-      name = DEFAULT_PRESET_NAME;
-    } else {
-      const found = this.savedPresets.find((p) => p.id === presetId);
-      if (!found) return;
-      config = found.config;
-      name = found.name;
-    }
-    this.presetNameInput = name;
-    this.setNewPresetBaseline(JSON.stringify(config, null, 4));
-    mg30Store.setActivePreset(config, name);
-    if (mg30Store.isConnected) {
-      await mg30Store.loadPresetToDevice(config, name, {
-        completionDelayMs: 1500,
-      });
-    } else {
-      mg30Store.status = `Loaded "${name}" into editor. Connect MG-30 to load to device.`;
-    }
+    await this.presets.selectPreset(presetId, (json) =>
+      this.setNewPresetBaseline(json),
+    );
   }
 
   saveCurrentPreset() {
-    if (this.warningState.message || !this.warningState.parsedConfig) {
-      mg30Store.status = "⛔ Fix JSON errors before saving preset";
-      return;
-    }
-    const trimmedName = this.presetNameInput.trim() || DEFAULT_PRESET_NAME;
-    this.presetNameInput = trimmedName;
-    this.savedPresets = savePresetToLibrary(
-      trimmedName,
+    this.presets.saveCurrentPreset(
       this.warningState.parsedConfig,
+      !!this.warningState.message,
+      (json) => this.setNewPresetBaseline(json),
     );
-    const saved = this.savedPresets.find(
-      (p) => p.name.toLowerCase() === trimmedName.toLowerCase(),
-    );
-    if (saved) this.selectedPresetId = saved.id;
-    this.setNewPresetBaseline(
-      JSON.stringify(this.warningState.parsedConfig, null, 4),
-    );
-    mg30Store.setActivePreset(this.warningState.parsedConfig, trimmedName);
-    mg30Store.status = `✅ Saved "${trimmedName}"`;
   }
 
   deleteSelectedPreset() {
-    if (!this.selectedPresetId) return;
-    this.savedPresets = deletePresetFromLibrary(this.selectedPresetId);
-    this.selectedPresetId = "";
-    mg30Store.status = "🗑 Deleted preset from library";
+    this.presets.deleteSelectedPreset();
   }
 
   async exportJson() {
-    if (this.warningState.message || !this.warningState.parsedConfig) return;
-    try {
-      const savedPath = await exportPresetAsJsonFile(
-        this.presetNameInput,
-        this.warningState.parsedConfig,
-      );
-      mg30Store.status = `✅ Exported to ${savedPath}`;
-    } catch (err) {
-      mg30Store.status = `❌ Export failed: ${err instanceof Error ? err.message : String(err)}`;
-    }
+    await this.presets.exportJson(
+      this.warningState.parsedConfig,
+      !!this.warningState.message,
+    );
   }
 
   async importFile(file: File) {
-    try {
-      const { name, config } = await parseImportedPresetFile(file);
-      this.presetNameInput = name;
-      this.savedPresets = savePresetToLibrary(name, config);
-      const imported = this.savedPresets.find(
-        (p) => p.name.toLowerCase() === name.trim().toLowerCase(),
-      );
-      if (imported) this.selectedPresetId = imported.id;
-      this.setNewPresetBaseline(JSON.stringify(config, null, 4));
-      mg30Store.setActivePreset(config, name);
-      mg30Store.status = `✅ Imported "${name}"`;
-    } catch (err) {
-      mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`;
-    }
+    await this.presets.importFile(file, (json) =>
+      this.setNewPresetBaseline(json),
+    );
   }
 }

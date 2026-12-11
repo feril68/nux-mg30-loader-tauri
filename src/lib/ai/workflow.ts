@@ -1,16 +1,14 @@
 import { useOllama } from "$lib/ai/generator";
-import {
-  type AISettings,
-  saveAdditionalInfo,
-  saveGeneratedJsonOutput,
-} from "$lib/ai/storage";
+import type { AISettings } from "$lib/ai/storage";
 import { MG30_MESSAGES } from "$lib/mg30/constants";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
-import {
-  type SavedPreset,
-  savePresetToLibrary,
-} from "$lib/mg30/presetLibrary";
+import type { SavedPreset } from "$lib/mg30/presetLibrary";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
+import {
+  loadGeneratedPatch,
+  persistGeneratedPatch,
+} from "$lib/ai/patchLifecycle";
+export { revertPreviousAiConfig } from "$lib/ai/patchLifecycle";
 export {
   resolveBasePresetById,
   resolveInitialBaseConfig,
@@ -73,37 +71,6 @@ export function appendQuickTweak(
 ): string {
   const trimmed = existingPrompt.trim();
   return trimmed ? `${trimmed}; ${tweak.toLowerCase()}` : tweak;
-}
-
-export async function revertPreviousAiConfig(
-  previousConfigBackup: MG30FullConfig | null,
-  basePresetLabel: string,
-): Promise<{ ok: boolean; nextBaseConfigJson?: string }> {
-  if (!previousConfigBackup) {
-    return { ok: false };
-  }
-
-  const nextBaseConfigJson = JSON.stringify(previousConfigBackup, null, 2);
-  saveGeneratedJsonOutput(nextBaseConfigJson);
-
-  if (mg30Store.isConnected) {
-    const loaded = await mg30Store.loadPresetToDevice(
-      previousConfigBackup,
-      basePresetLabel,
-      {
-        postResetDelayMs: 0,
-        completionDelayMs: 0,
-        errorPrefix: "❌ Revert failed",
-      },
-    );
-    if (loaded) {
-      mg30Store.status = "↩ Reverted to previous patch";
-    }
-  } else {
-    mg30Store.status = "↩ Reverted editor to previous patch";
-  }
-
-  return { ok: true, nextBaseConfigJson };
 }
 
 export function validateAiWorkflowInput(
@@ -180,54 +147,25 @@ export async function runAiGenerateAndLoadWorkflow(
           );
 
     const autoTitle = buildAutoTitle(mode, createInput, refineInput);
-    const notes =
-      generated.additionalInfo?.trim() ||
-      "No additionalInfo was provided by AI.";
-
-    const formattedJson = JSON.stringify(
-      { ...generated.config, additionalInfo: notes },
-      null,
-      2,
-    );
-
-    saveAdditionalInfo(notes);
-    saveGeneratedJsonOutput(formattedJson);
-    const savedPresets = savePresetToLibrary(
-      autoTitle,
-      generated.config,
-      notes,
-    );
-
-    if (mg30Store.isConnected) {
-      const loaded = await mg30Store.loadPresetToDevice(
-        generated.config,
-        autoTitle,
-        {
-          postResetDelayMs: 0,
-          completionDelayMs: 1200,
-          errorPrefix: MG30_MESSAGES.aiLoadError,
-        },
-      );
-      if (!loaded) {
-        mg30Store.appState = "ready";
-        return {
-          ok: false,
-          savedPresets,
-          previousConfigBackup,
-          nextBaseConfigJson: mode === "refine" ? formattedJson : undefined,
-          nextBasePresetLabel: mode === "refine" ? autoTitle : undefined,
-        };
-      }
-    } else {
-      mg30Store.appState = "ready";
-      mg30Store.status = `Saved "${autoTitle}". Connect MG-30 to load to device.`;
+    const persisted = persistGeneratedPatch(autoTitle, generated);
+    const loadResult = await loadGeneratedPatch(generated.config, autoTitle);
+    if (loadResult === "failed") {
+      return {
+        ok: false,
+        savedPresets: persisted.savedPresets,
+        previousConfigBackup,
+        nextBaseConfigJson:
+          mode === "refine" ? persisted.formattedJson : undefined,
+        nextBasePresetLabel: mode === "refine" ? autoTitle : undefined,
+      };
     }
 
     return {
       ok: true,
-      savedPresets,
+      savedPresets: persisted.savedPresets,
       previousConfigBackup,
-      nextBaseConfigJson: mode === "refine" ? formattedJson : undefined,
+      nextBaseConfigJson:
+        mode === "refine" ? persisted.formattedJson : undefined,
       nextBasePresetLabel: mode === "refine" ? autoTitle : undefined,
       resetCreateForm: mode === "create",
       resetRefinePrompt: mode === "refine",

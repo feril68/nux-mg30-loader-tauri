@@ -2,14 +2,8 @@ import { MG30Engine } from "./core/midi-engine";
 import {
   BYPASS_SYNC_SYSEX,
   MIDI_TIMING,
-  MOVABLE_CHAIN_BLOCKS,
   SWAP_ACTIVATION_BY_BLOCK,
-  buildChainSysExVariants,
-  buildStepwiseChainOrders,
   buildSwapSyncSysEx,
-  formatSysExHex,
-  resolveChainOrder,
-  type ReorderMode,
 } from "./core/sysex";
 import { CC_MAPPING_DICT, MODEL_BASE_DICT } from "./constants";
 import type {
@@ -28,11 +22,19 @@ import {
   resolveModelSelection,
   resolveParameterChange,
 } from "./midiMapping";
+import {
+  applyConfiguredChainOrder as sendConfiguredChainOrder,
+  type ChainOrderTransport,
+} from "./chainOrderSender";
 
 export class MG30Controller {
   private engine = new MG30Engine();
   private midiQueue: Promise<void> = Promise.resolve();
-  private readonly stableReorderMode: ReorderMode = "stable";
+  private readonly chainOrderTransport: ChainOrderTransport = {
+    isConnected: () => this.ensureConnected(),
+    sendSysEx: (bytes) => this.engine.sendSysEx(bytes),
+    wait: (ms) => this.wait(ms),
+  };
   private readonly defaultProcessingOrder: EffectBlock[] = [
     "wah",
     "noiseGate",
@@ -174,91 +176,6 @@ export class MG30Controller {
     console.log(`MIDI -> Activated swap for ${block}`);
   }
 
-  private resolveReorderMode(config: MG30FullConfig): ReorderMode {
-    if (config.reorderMode === "fast") {
-      return "fast";
-    }
-    return this.stableReorderMode;
-  }
-
-  private async sendChainOrderVariants(
-    chainOrder: EffectBlock[],
-    logLabel: string,
-  ): Promise<void> {
-    const variants = buildChainSysExVariants(chainOrder);
-    for (const variant of variants) {
-      if (!this.ensureConnected()) return;
-      console.log(
-        `MIDI SysEx -> Chain order ${logLabel} cmd=${variant.command.toString(16).padStart(2, "0")}: ${formatSysExHex(variant.bytes)}`,
-      );
-      await this.engine.sendSysEx(variant.bytes);
-      await this.wait(MIDI_TIMING.chainVariantDelayMs);
-    }
-  }
-
-  private async applyChainOrderSequence(
-    chainOrderSequence: EffectBlock[][],
-    passLabel: string,
-    stepDelayMs: number,
-  ): Promise<void> {
-    for (const [index, chainOrder] of chainOrderSequence.entries()) {
-      if (!this.ensureConnected()) return;
-      await this.sendChainOrderVariants(
-        chainOrder,
-        `${passLabel} [${index + 1}/${chainOrderSequence.length}]`,
-      );
-
-      await this.wait(stepDelayMs);
-    }
-  }
-
-  private async applyStableChainOrder(config: MG30FullConfig): Promise<void> {
-    const chainOrderSequence = buildStepwiseChainOrders(
-      config,
-      this.isKnownBlock,
-    );
-
-    await this.wait(MIDI_TIMING.chainApplyDelayMs);
-    if (!this.ensureConnected()) return;
-
-    await this.applyChainOrderSequence(
-      chainOrderSequence,
-      "apply",
-      MIDI_TIMING.chainStepDelayMs,
-    );
-    await this.applyChainOrderSequence(
-      chainOrderSequence,
-      "final-pass-1",
-      MIDI_TIMING.chainStepDelayMs,
-    );
-
-    await this.wait(MIDI_TIMING.chainPassPauseMs);
-    if (!this.ensureConnected()) return;
-
-    await this.applyChainOrderSequence(
-      chainOrderSequence,
-      "final-pass-2",
-      MIDI_TIMING.chainStepDelayMs,
-    );
-
-    const finalChainOrder = resolveChainOrder(config, this.isKnownBlock);
-    for (const variant of buildChainSysExVariants(finalChainOrder)) {
-      if (!this.ensureConnected()) return;
-      console.log(
-        `MIDI SysEx -> Chain order final-lock cmd=${variant.command.toString(16).padStart(2, "0")}: ${formatSysExHex(variant.bytes)}`,
-      );
-      await this.engine.sendSysEx(variant.bytes);
-      await this.wait(MIDI_TIMING.chainFinalVariantDelayMs);
-    }
-  }
-
-  private async applyFastChainOrder(config: MG30FullConfig): Promise<void> {
-    const finalChainOrder = resolveChainOrder(config, this.isKnownBlock);
-    await this.wait(MIDI_TIMING.chainApplyDelayMs);
-    if (!this.ensureConnected()) return;
-    await this.sendChainOrderVariants(finalChainOrder, "fast");
-  }
-
   private hasSwapConfigured(config: MG30FullConfig): boolean {
     return SWAPPABLE_BLOCKS.some((block) => {
       const data = config[block];
@@ -269,12 +186,11 @@ export class MG30Controller {
   private async applyConfiguredChainOrder(
     config: MG30FullConfig,
   ): Promise<void> {
-    const reorderMode = this.resolveReorderMode(config);
-    if (reorderMode === "fast") {
-      await this.applyFastChainOrder(config);
-    } else {
-      await this.applyStableChainOrder(config);
-    }
+    await sendConfiguredChainOrder(
+      config,
+      this.isKnownBlock,
+      this.chainOrderTransport,
+    );
   }
 
   private resolveSwapOccupancy(
@@ -445,5 +361,3 @@ export class MG30Controller {
     }
   }
 }
-
-export { MOVABLE_CHAIN_BLOCKS };

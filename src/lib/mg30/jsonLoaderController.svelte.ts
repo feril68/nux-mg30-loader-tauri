@@ -37,15 +37,10 @@ import {
   saveGeneratedJsonOutput,
 } from "$lib/ai/storage";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
-
-const MAX_HISTORY = 50;
+import { createJsonHistory } from "$lib/mg30/jsonHistory.svelte";
 
 export class JsonLoaderController {
-  jsonText = $state("");
-  baselineJson = $state("");
-  undoStack = $state<string[]>([]);
-  redoStack = $state<string[]>([]);
-  lastCommittedJson = "";
+  history = createJsonHistory(this.resolveInitialJsonText());
 
   savedPresets = $state<SavedPreset[]>([]);
   selectedPresetId = $state("");
@@ -93,22 +88,23 @@ export class JsonLoaderController {
       : DEFAULT_MG30_CHAIN,
   );
 
-  isModifiedFromBaseline = $derived(this.jsonText !== this.baselineJson);
-  canUndo = $derived(this.undoStack.length > 0);
-  canRedo = $derived(this.redoStack.length > 0);
+  get jsonText() {
+    return this.history.value;
+  }
+
+  set jsonText(value: string) {
+    this.history.value = value;
+  }
+
+  isModifiedFromBaseline = $derived(this.history.isModifiedFromBaseline);
+  canUndo = $derived(this.history.canUndo);
+  canRedo = $derived(this.history.canRedo);
   canReset = $derived(
     this.isModifiedFromBaseline || this.canUndo || this.canRedo,
   );
   canLoadToDevice = $derived(
     mg30Store.isConnected && !this.warningState.message,
   );
-
-  constructor() {
-    const initial = this.resolveInitialJsonText();
-    this.jsonText = initial;
-    this.baselineJson = initial;
-    this.lastCommittedJson = initial;
-  }
 
   mount() {
     this.savedPresets = loadSavedPresets();
@@ -136,56 +132,28 @@ export class JsonLoaderController {
 
   // --- Undo / Redo / Baseline ---
 
-  private pushUndoSnapshot(snapshot: string) {
-    this.undoStack = [...this.undoStack.slice(-(MAX_HISTORY - 1)), snapshot];
-    this.redoStack = [];
-  }
-
   setJsonWithHistory(nextJson: string) {
-    if (nextJson === this.jsonText) return;
-    this.pushUndoSnapshot(this.jsonText);
-    this.jsonText = nextJson;
-    this.lastCommittedJson = nextJson;
+    this.history.setJsonWithHistory(nextJson);
   }
 
   setNewPresetBaseline(nextJson: string) {
-    this.baselineJson = nextJson;
-    this.undoStack = [];
-    this.redoStack = [];
-    this.jsonText = nextJson;
-    this.lastCommittedJson = nextJson;
+    this.history.setNewPresetBaseline(nextJson);
   }
 
   commitManualTextareaSnapshot() {
-    if (this.jsonText !== this.lastCommittedJson) {
-      this.pushUndoSnapshot(this.lastCommittedJson);
-      this.lastCommittedJson = this.jsonText;
-    }
+    this.history.commitManualTextareaSnapshot();
   }
 
   undo() {
-    if (this.undoStack.length === 0) return;
-    const previous = this.undoStack[this.undoStack.length - 1];
-    this.undoStack = this.undoStack.slice(0, -1);
-    this.redoStack = [...this.redoStack, this.jsonText];
-    this.jsonText = previous;
-    this.lastCommittedJson = previous;
+    this.history.undo();
   }
 
   redo() {
-    if (this.redoStack.length === 0) return;
-    const next = this.redoStack[this.redoStack.length - 1];
-    this.redoStack = this.redoStack.slice(0, -1);
-    this.undoStack = [...this.undoStack, this.jsonText];
-    this.jsonText = next;
-    this.lastCommittedJson = next;
+    this.history.redo();
   }
 
   resetToPresetBaseline() {
-    this.jsonText = this.baselineJson;
-    this.lastCommittedJson = this.baselineJson;
-    this.undoStack = [];
-    this.redoStack = [];
+    this.history.resetToBaseline();
     const label = this.presetNameInput.trim() || "current preset";
     mg30Store.status = `↺ Reset "${label}" to its saved state`;
   }

@@ -1,11 +1,6 @@
-import {
-  buildWebChatPrompt,
-  buildWebChatRefinePrompt,
-  useOllama,
-} from "$lib/ai/generator";
+import { useOllama } from "$lib/ai/generator";
 import {
   type AISettings,
-  loadGeneratedJsonOutput,
   saveAdditionalInfo,
   saveGeneratedJsonOutput,
 } from "$lib/ai/storage";
@@ -13,10 +8,15 @@ import { MG30_MESSAGES } from "$lib/mg30/constants";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
 import {
   type SavedPreset,
-  loadSavedPresets,
   savePresetToLibrary,
 } from "$lib/mg30/presetLibrary";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
+export {
+  resolveBasePresetById,
+  resolveInitialBaseConfig,
+  type BaseConfigSelection,
+} from "$lib/ai/baseConfigSelection";
+export { copyAiWebChatPrompt } from "$lib/ai/webChatPrompt";
 
 export type LoaderMode = "create" | "refine";
 
@@ -26,7 +26,6 @@ export interface CreateToneInput {
   instrumentName: string;
   additionalInfo: string;
 }
-
 export interface RefinePatchInput {
   parsedBaseConfig: MG30FullConfig | null;
   refinementPrompt: string;
@@ -50,13 +49,6 @@ export interface RunAiWorkflowResult {
   resetRefinePrompt?: boolean;
 }
 
-export interface BaseConfigSelection {
-  savedPresets: SavedPreset[];
-  selectedBasePresetId: string;
-  baseConfigJson: string;
-  basePresetLabel: string;
-}
-
 function getOllamaActions() {
   return useOllama();
 }
@@ -73,91 +65,6 @@ function buildAutoTitle(
     ? `${createInput.artistName.trim()} - `
     : "";
   return `${artistPrefix}${createInput.songName.trim()} (${createInput.instrumentName.trim()})`;
-}
-
-export function resolveInitialBaseConfig(
-  currentJson: string,
-  force = false,
-): BaseConfigSelection {
-  const savedPresets = loadSavedPresets();
-
-  if (!force && currentJson.trim()) {
-    return {
-      savedPresets,
-      selectedBasePresetId: "__last__",
-      baseConfigJson: currentJson,
-      basePresetLabel: "Last Generated Patch",
-    };
-  }
-
-  if (mg30Store.activeConfig) {
-    return {
-      savedPresets,
-      selectedBasePresetId: "__last__",
-      baseConfigJson: JSON.stringify(mg30Store.activeConfig, null, 2),
-      basePresetLabel: mg30Store.activePresetName || "Active Editor Patch",
-    };
-  }
-
-  const lastRaw = loadGeneratedJsonOutput().trim();
-  if (lastRaw) {
-    return {
-      savedPresets,
-      selectedBasePresetId: "__last__",
-      baseConfigJson: lastRaw,
-      basePresetLabel: "Last Generated Patch",
-    };
-  }
-
-  if (savedPresets.length > 0) {
-    return {
-      savedPresets,
-      selectedBasePresetId: savedPresets[0].id,
-      baseConfigJson: JSON.stringify(savedPresets[0].config, null, 2),
-      basePresetLabel: savedPresets[0].name,
-    };
-  }
-
-  return {
-    savedPresets,
-    selectedBasePresetId: "__last__",
-    baseConfigJson: currentJson,
-    basePresetLabel: "Last Generated Patch",
-  };
-}
-
-export function resolveBasePresetById(
-  selectedBasePresetId: string,
-  savedPresets: SavedPreset[],
-  currentJson: string,
-  currentLabel: string,
-): { baseConfigJson: string; basePresetLabel: string } {
-  if (selectedBasePresetId === "__last__") {
-    const lastRaw = loadGeneratedJsonOutput().trim();
-    if (lastRaw) {
-      return {
-        baseConfigJson: lastRaw,
-        basePresetLabel: "Last Generated Patch",
-      };
-    }
-    if (mg30Store.activeConfig) {
-      return {
-        baseConfigJson: JSON.stringify(mg30Store.activeConfig, null, 2),
-        basePresetLabel: mg30Store.activePresetName || "Active Editor Patch",
-      };
-    }
-    return { baseConfigJson: currentJson, basePresetLabel: currentLabel };
-  }
-
-  const found = savedPresets.find((p) => p.id === selectedBasePresetId);
-  if (!found) {
-    return { baseConfigJson: currentJson, basePresetLabel: currentLabel };
-  }
-
-  return {
-    baseConfigJson: JSON.stringify(found.config, null, 2),
-    basePresetLabel: found.name,
-  };
 }
 
 export function appendQuickTweak(
@@ -331,42 +238,4 @@ export async function runAiGenerateAndLoadWorkflow(
     mg30Store.status = `${MG30_MESSAGES.aiLoadError}: ${err instanceof Error ? err.message : String(err)}`;
     return { ok: false };
   }
-}
-
-async function writeClipboardText(text: string): Promise<void> {
-  if (!navigator?.clipboard?.writeText) {
-    throw new Error("Clipboard API unavailable in this environment");
-  }
-  await navigator.clipboard.writeText(text);
-}
-
-export async function copyAiWebChatPrompt(
-  params: RunAiWorkflowParams,
-): Promise<string> {
-  const { mode, createInput, refineInput } = params;
-
-  if (mode === "refine") {
-    if (!refineInput.parsedBaseConfig || !refineInput.refinementPrompt.trim()) {
-      return "⛔ Provide a valid base JSON and refinement request first";
-    }
-    const prompt = buildWebChatRefinePrompt(
-      refineInput.parsedBaseConfig,
-      refineInput.refinementPrompt.trim(),
-    );
-    await writeClipboardText(prompt);
-    return "📋 Refine prompt copied! Paste into Gemini/ChatGPT";
-  }
-
-  if (!createInput.songName.trim() || !createInput.instrumentName.trim()) {
-    return "⛔ Enter Song and Instrument before copying prompt";
-  }
-
-  const prompt = await buildWebChatPrompt(
-    createInput.songName.trim(),
-    createInput.artistName.trim(),
-    createInput.instrumentName.trim(),
-    createInput.additionalInfo.trim(),
-  );
-  await writeClipboardText(prompt);
-  return "📋 Prompt copied! Paste into Gemini/ChatGPT, then paste the reply in JSON Loader";
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { goto } from '$app/navigation'
   import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
   import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
   import AISettingsPanel from '$lib/components/AISettingsPanel.svelte'
@@ -140,6 +141,9 @@
     }
     if (result.resetRefinePrompt) {
       refinementPrompt = ''
+    }
+    if (result.ok) {
+      await goto('/ai-info')
     }
   }
 

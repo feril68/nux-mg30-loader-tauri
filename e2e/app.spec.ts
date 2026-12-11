@@ -32,6 +32,34 @@ async function installTauriMock(page: Page): Promise<void> {
               return undefined;
             case "get_chat_reasoning_template":
               return "Tone for {song name} by {artist name}, on {instrument name}. {additional information}";
+            case "ollama_generate":
+              return {
+                response: JSON.stringify({
+                  reorderMode: "fast",
+                  chainOrder: [
+                    "noiseGate",
+                    "compressor",
+                    "efx",
+                    "amp",
+                    "ir",
+                    "eq",
+                    "mod",
+                    "delay",
+                    "reverb",
+                  ],
+                  wah: {},
+                  compressor: {},
+                  efx: {},
+                  amp: {},
+                  eq: {},
+                  noiseGate: {},
+                  mod: {},
+                  delay: {},
+                  reverb: {},
+                  ir: {},
+                  additionalInfo: "Generated E2E details",
+                }),
+              };
             default:
               throw new Error(`Unexpected Tauri command in e2e: ${command}`);
           }
@@ -173,4 +201,36 @@ test("navigates to AI Loader and copies a web-chat prompt", async ({ page }) => 
       (call) => call.command === "get_chat_reasoning_template",
     ),
   ).toBe(true);
+});
+
+test("opens AI info after generating and loading a patch", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mg30_ai_settings",
+      JSON.stringify({
+        provider: "ollama",
+        geminiApiKey: "",
+        geminiModel: "gemini-2.5-flash",
+        ollamaModel: "mg30-ai",
+      }),
+    );
+  });
+
+  await page.goto("/ai-loader");
+  await expect(
+    page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" }),
+  ).toBeVisible();
+  await page.getByLabel("Song Name *").fill("Test Song");
+  await page.getByLabel("Instrument Name *").fill("Guitar");
+  await page.getByRole("button", { name: "GENERATE & LOAD TO DEVICE" }).click();
+
+  await expect(page).toHaveURL(/\/ai-info$/, { timeout: 20_000 });
+  await expect(
+    page.getByRole("heading", { name: "MG-30 : AI ADDITIONAL INFO" }),
+  ).toBeVisible();
+  await expect(page.locator(".markdown-text")).toContainText(
+    "Generated E2E details",
+  );
+  await page.getByRole("button", { name: "JSON OUTPUT" }).click();
+  await expect(page.locator(".json-text")).toContainText('"amp"');
 });

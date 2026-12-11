@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# SvelteKit & Vite build outputs
+.svelte-kit/
+build/
+dist/
+.vite/
+
+# Rust & Tauri build artifacts
+src-tauri/target/
+src-tauri/gen/schemas/
+*.exe
+*.msi
+*.dmg
+*.deb
+*.AppImage
+
+# Environment & Secrets (protects any local API keys)
+.env
+.env.*
+!.env.example
+
+# Logs & Caches
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+.cache/
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo

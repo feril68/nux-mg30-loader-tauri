@@ -7,7 +7,7 @@
   interface Props {
     title: string
     content: Snippet
-    footer: Snippet
+    footer?: Snippet
   }
 
   let { title, content, footer }: Props = $props()
@@ -60,10 +60,14 @@
           </div>
         </div>
       </header>
-      {@render content()}
-      <footer>
-        {@render footer()}
-      </footer>
+      <div class="content-body">
+        {@render content()}
+      </div>
+      {#if footer}
+        <footer>
+          {@render footer()}
+        </footer>
+      {/if}
     </div>
   {/if}
 </div>
@@ -73,25 +77,27 @@
   :global(body) {
     margin: 0 !important;
     padding: 0 !important;
-    width: 900px;
-    height: 670px;
+    width: 100%;
+    height: 100%;
     background-color: #121212;
     color: white;
     font-family: sans-serif;
     overflow: hidden !important;
   }
   .app-wrapper {
-    width: 885px;
-    height: 670px;
+    width: 100%;
+    height: 100%;
     background-color: #121212;
     display: flex;
     flex-direction: column;
+    min-height: 0;
     overflow: hidden;
   }
   .overlay {
     display: flex;
     justify-content: center;
     align-items: center;
+    width: 100%;
     height: 100%;
     background: radial-gradient(circle, #1a1a1a 0%, #000000 100%);
   }
@@ -114,7 +120,9 @@
   .container {
     display: flex;
     flex-direction: column;
-    height: 95%;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
     padding: 20px;
     box-sizing: border-box;
   }
@@ -123,6 +131,7 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 15px;
+    flex-shrink: 0;
   }
   .header-right {
     display: flex;
@@ -164,6 +173,12 @@
     border-color: #00ff9d;
     color: #00ff9d;
   }
+  .content-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
   .status-text {
     color: white;
     margin: 0;
@@ -176,5 +191,6 @@
   footer {
     margin-top: 15px;
     text-align: right;
+    flex-shrink: 0;
   }
 </style>

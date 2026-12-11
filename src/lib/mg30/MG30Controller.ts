@@ -1,5 +1,4 @@
 import { MG30Engine } from "./core/midi-engine";
-import { scaleToMidi } from "./core/scaler";
 import {
   BYPASS_SYNC_SYSEX,
   MIDI_TIMING,
@@ -25,10 +24,10 @@ import {
   SWAPPABLE_BLOCKS,
   type SwappableBlock,
 } from "./swap";
-
-type SwapRoute = `${SwappableBlock}->${EffectBlock}`;
-type IrCabinetConfig = { parameter?: string[] };
-type StandardModelSourceBlock = Exclude<EffectBlock, "ir">;
+import {
+  resolveModelSelection,
+  resolveParameterChange,
+} from "./midiMapping";
 
 export class MG30Controller {
   private engine = new MG30Engine();
@@ -59,14 +58,6 @@ export class MG30Controller {
       { cc: 9, value: 67 },
       { cc: 10, value: 65 },
     ];
-  private readonly swapModelSelectOffsetByRoute: Partial<
-    Record<SwapRoute, number>
-  > = {
-    "compressor->efx": 3,
-    "efx->mod": 20,
-    "mod->efx": 15,
-  };
-
   async init(onChange: () => void): Promise<void> {
     await this.engine.setup(onChange);
   }
@@ -97,23 +88,13 @@ export class MG30Controller {
     modelName: string,
     modelSourceBlock: EffectBlock = block,
   ): void {
-    if (!MODEL_BASE_DICT[modelSourceBlock]) return;
+    const command = resolveModelSelection(block, modelName, modelSourceBlock);
+    if (!command) return;
 
-    const cc = CC_MAPPING_DICT.select[block];
-    const models = this.getModelList(modelSourceBlock);
-
-    const index = models.indexOf(modelName);
-    if (cc !== undefined && index !== -1) {
-      const selectValue = this.resolveModelSelectValue(
-        block,
-        modelSourceBlock,
-        index,
-      );
-      this.engine.sendCC(cc, selectValue);
-      console.log(
-        `MIDI -> Set ${block} to ${modelName} (source: ${modelSourceBlock})`,
-      );
-    }
+    this.engine.sendCC(command.cc, command.value);
+    console.log(
+      `MIDI -> Set ${block} to ${modelName} (source: ${modelSourceBlock})`,
+    );
   }
 
   setParam(
@@ -123,26 +104,19 @@ export class MG30Controller {
     rawValue: number | string,
     modelSourceBlock: EffectBlock = block,
   ): void {
-    const scaledValue = this.resolveScaledValue(param, rawValue);
-    const modelKey = this.normalizeModelKey(model);
-    const knobIdx = this.resolveKnobIndex(
+    const command = resolveParameterChange(
       block,
-      modelSourceBlock,
-      modelKey,
+      model,
       param,
+      rawValue,
+      modelSourceBlock,
     );
+    if (!command) return;
 
-    if (knobIdx !== -1) {
-      const blockKnobs = CC_MAPPING_DICT.knob[block] as Record<number, number>;
-      const cc = blockKnobs?.[knobIdx];
-
-      if (cc !== undefined) {
-        this.engine.sendCC(cc, scaledValue);
-        console.log(
-          `MIDI CC -> Block: ${block}, Param: ${param}, KnobIdx: ${knobIdx}, CC: ${cc}, Val: ${scaledValue}, Source: ${modelSourceBlock}`,
-        );
-      }
-    }
+    this.engine.sendCC(command.cc, command.value);
+    console.log(
+      `MIDI CC -> Block: ${block}, Param: ${param}, KnobIdx: ${command.knobIndex}, CC: ${command.cc}, Val: ${command.value}, Source: ${modelSourceBlock}`,
+    );
   }
 
   async resetAllBlocksToBypass(): Promise<void> {
@@ -160,125 +134,12 @@ export class MG30Controller {
     });
   }
 
-  private getModelList(modelSourceBlock: EffectBlock): string[] {
-    if (modelSourceBlock === "ir") {
-      return Object.keys(MODEL_BASE_DICT.ir.irCabinet);
-    }
-
-    return Object.keys(MODEL_BASE_DICT[modelSourceBlock]);
-  }
-
-  private normalizeModelKey(model: string): string {
-    return model.replace(/_([a-z])/g, (group) => group[1].toUpperCase());
-  }
-
-  private resolveScaledValue(param: string, rawValue: number | string): number {
-    if (typeof rawValue === "number") {
-      return scaleToMidi(param, rawValue);
-    }
-
-    return this.resolveIrOptionValue(param, rawValue);
-  }
-
-  private resolveIrOptionValue(param: string, rawValue: string): number {
-    if (param === "irMicType") {
-      const idx = Object.keys(MODEL_BASE_DICT.ir.irMicType).indexOf(rawValue);
-      return idx >= 0 ? idx : 0;
-    }
-
-    if (param === "irMicPosition") {
-      const idx = Object.keys(MODEL_BASE_DICT.ir.irMicPosition).indexOf(
-        rawValue,
-      );
-      return idx >= 0 ? idx : 0;
-    }
-
-    return 0;
-  }
-
-  private resolveKnobIndex(
-    block: EffectBlock,
-    modelSourceBlock: EffectBlock,
-    modelKey: string,
-    param: string,
-  ): number {
-    if (block === "ir") {
-      return this.resolveIrKnobIndex(modelKey, param);
-    }
-
-    if (modelSourceBlock === "ir") {
-      return -1;
-    }
-
-    return this.resolveStandardKnobIndex(modelSourceBlock, modelKey, param);
-  }
-
-  private resolveIrKnobIndex(modelKey: string, param: string): number {
-    if (param === "irMicType") {
-      return 1;
-    }
-
-    if (param === "irMicPosition") {
-      return 2;
-    }
-
-    const cabinet = (
-      MODEL_BASE_DICT.ir.irCabinet as Record<
-        string,
-        IrCabinetConfig | undefined
-      >
-    )[modelKey];
-    const paramsList = cabinet?.parameter;
-    if (!paramsList) {
-      return -1;
-    }
-
-    const pIdx = paramsList.indexOf(param);
-    return pIdx === -1 ? -1 : pIdx + 3;
-  }
-
-  private resolveStandardKnobIndex(
-    modelSourceBlock: StandardModelSourceBlock,
-    modelKey: string,
-    param: string,
-  ): number {
-    const paramsList = (
-      MODEL_BASE_DICT[modelSourceBlock] as Record<string, string[]>
-    )[modelKey];
-    if (!paramsList) {
-      return -1;
-    }
-
-    const paramIndex = paramsList.indexOf(param);
-    return paramIndex === -1 ? -1 : paramIndex + 1;
-  }
-
   private isKnownBlock = (key: string): key is EffectBlock => {
     return key in MODEL_BASE_DICT;
   };
 
   private isSwapEnabled(data: MG30BlockConfig): boolean {
     return data.isSwap === true;
-  }
-
-  private resolveModelSelectValue(
-    block: EffectBlock,
-    modelSourceBlock: EffectBlock,
-    modelIndex: number,
-  ): number {
-    const baseSelectValue = modelIndex + 1;
-
-    if (!isSwappableBlock(block) || block === modelSourceBlock) {
-      return baseSelectValue;
-    }
-
-    const route = `${block}->${modelSourceBlock}` as SwapRoute;
-    const routeOffset = this.swapModelSelectOffsetByRoute[route];
-    if (routeOffset === undefined) {
-      return baseSelectValue;
-    }
-
-    return baseSelectValue + routeOffset;
   }
 
   private async applySwapActivation(block: SwappableBlock): Promise<void> {

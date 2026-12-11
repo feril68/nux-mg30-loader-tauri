@@ -25,7 +25,8 @@ export function hasNonDefaultChainOrder(
   chainOrder?: EffectBlock[],
   defaultChain: EffectBlock[] = DEFAULT_MG30_CHAIN,
 ): boolean {
-  if (!chainOrder || chainOrder.length !== defaultChain.length) return false;
+  if (!chainOrder || chainOrder.length === 0) return false;
+  if (chainOrder.length !== defaultChain.length) return true;
   return chainOrder.some((block, idx) => block !== defaultChain[idx]);
 }
 
@@ -57,18 +58,29 @@ export function applySwapToggleToConfig(
   currentConfig: MG30FullConfig,
   block: EffectBlock,
   nextSwap: boolean,
+  defaultChain: EffectBlock[] = DEFAULT_MG30_CHAIN,
 ): MG30FullConfig | null {
   if (!isSwappableBlock(block)) return null;
   const targetBlock = getSwapTargetBlock(block);
 
-  return mutateMG30Config(currentConfig, (draft) => {
-    draft[block] = { isSwap: nextSwap };
-    if (nextSwap && targetBlock) {
-      draft[targetBlock] = isSwappableBlock(targetBlock)
-        ? { isSwap: false }
-        : {};
-    }
-  });
+  return mutateMG30Config(
+    currentConfig,
+    (draft) => {
+      draft[block] = {
+        ...(draft[block] ?? {}),
+        isSwap: nextSwap,
+      };
+      if (nextSwap && targetBlock) {
+        if (isSwappableBlock(targetBlock)) {
+          draft[targetBlock] = {
+            ...(draft[targetBlock] ?? {}),
+            isSwap: false,
+          };
+        }
+      }
+    },
+    defaultChain,
+  );
 }
 
 export function applyChainReorderToConfig(

@@ -15,6 +15,7 @@
     loadSavedPresets,
     savePresetToLibrary
   } from '$lib/mg30/presetLibrary'
+  import { stripPresetMetadata } from '$lib/json/paste'
   import { isMG30FullConfigLike } from '$lib/mg30/mg30JsonValidation'
   import type { MG30FullConfig } from '$lib/mg30/types/mg30'
   import {
@@ -41,13 +42,11 @@
 
   let mode = $state<LoaderMode>('create')
 
-  // Create mode fields
   let songName = $state('')
   let artistName = $state('')
   let instrumentName = $state('')
   let additionalInfo = $state('')
 
-  // Refine mode fields
   let savedPresets = $state<SavedPreset[]>([])
   let selectedBasePresetId = $state('__last__')
   let baseConfigJson = $state('')
@@ -55,7 +54,6 @@
   let refinementPrompt = $state('')
   let previousConfigBackup = $state<MG30FullConfig | null>(null)
 
-  // AI settings
   let provider = $state<AIProvider>('gemini')
   let geminiApiKey = $state('')
   let geminiModel = $state('gemini-2.5-flash')
@@ -69,9 +67,7 @@
     if (!baseConfigJson.trim()) return null
     try {
       const parsed = JSON.parse(baseConfigJson) as Record<string, unknown>
-      const cleaned = { ...parsed }
-      delete cleaned.additionalInfo
-      delete cleaned.presetName
+      const { cleaned } = stripPresetMetadata(parsed)
       return isMG30FullConfigLike(cleaned) ? (cleaned as MG30FullConfig) : null
     } catch {
       return null

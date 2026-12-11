@@ -11,7 +11,11 @@
     isSwappableBlock,
     SWAPPABLE_BLOCKS
   } from '$lib/mg30/swap'
-  import { formatPastedJsonIf } from '$lib/json/paste'
+  import {
+    extractJsonAndNotesFromPaste,
+    formatPastedJsonIf,
+    stripPresetMetadata
+  } from '$lib/json/paste'
   import {
     formatValidationIssuesForDisplay,
     getMG30ValidationIssues,
@@ -117,10 +121,9 @@
     if (stored) {
       try {
         const parsed = JSON.parse(stored) as Record<string, unknown>
-        delete parsed.additionalInfo
-        delete parsed.presetName
-        if (isMG30FullConfigLike(parsed)) {
-          return JSON.stringify(parsed, null, 4)
+        const { cleaned } = stripPresetMetadata(parsed)
+        if (isMG30FullConfigLike(cleaned)) {
+          return JSON.stringify(cleaned, null, 4)
         }
       } catch {
         // Fall back to defaultJson
@@ -595,36 +598,27 @@
     const pastedText = event.clipboardData?.getData('text') ?? ''
     if (!pastedText) return
 
-    const jsonFenceMatch = pastedText.match(/```(?:json)?\s*([\s\S]*?)```/i)
-    if (jsonFenceMatch) {
+    const extracted = extractJsonAndNotesFromPaste(pastedText, isMG30FullConfigLike)
+    if (extracted) {
       event.preventDefault()
-      const rawJson = jsonFenceMatch[1].trim()
-      const reasoning = pastedText.replace(jsonFenceMatch[0], '').trim()
-      try {
-        const parsedObj = JSON.parse(rawJson) as Record<string, unknown>
-        if (typeof parsedObj.presetName === 'string' && parsedObj.presetName.trim()) {
-          presetNameInput = parsedObj.presetName.trim()
-        }
-        const extractedInfo =
-          typeof parsedObj.additionalInfo === 'string' ? parsedObj.additionalInfo.trim() : ''
-        delete parsedObj.additionalInfo
-        delete parsedObj.presetName
-
-        const formatted = JSON.stringify(parsedObj, null, 4)
+      if (extracted.presetName) {
+        presetNameInput = extracted.presetName
+      }
+      if (extracted.formattedJson) {
         selectedPresetId = ''
-        setNewPresetBaseline(formatted)
-        saveGeneratedJsonOutput(formatted)
-
-        const combinedNotes = [reasoning, extractedInfo].filter(Boolean).join('\n\n')
-        if (combinedNotes) {
-          saveAdditionalInfo(combinedNotes)
+        setNewPresetBaseline(extracted.formattedJson)
+        saveGeneratedJsonOutput(extracted.formattedJson)
+        if (extracted.notes) {
+          saveAdditionalInfo(extracted.notes)
         }
-
-        mg30Store.status = combinedNotes
+        mg30Store.status = extracted.notes
           ? '✅ Extracted JSON & saved tone reasoning to AI Info'
           : '✅ Extracted and formatted JSON from chat reply'
-      } catch {
-        setJsonWithHistory(rawJson)
+      } else {
+        setJsonWithHistory(extracted.rawJson)
+        if (extracted.notes) {
+          saveAdditionalInfo(extracted.notes)
+        }
         mg30Store.status = '⚠ Extracted JSON block, check syntax warnings'
       }
       return

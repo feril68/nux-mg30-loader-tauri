@@ -269,3 +269,19 @@ export function useOllama(): {
     generateConfig,
   };
 }
+
+export async function buildWebChatPrompt(
+  songName: string,
+  artistName: string,
+  instrumentName: string,
+  additionalInfo: string,
+): Promise<string> {
+  const template = await api.ai.getChatReasoningTemplate();
+  return fillChatTemplate(
+    template,
+    songName,
+    artistName,
+    instrumentName,
+    additionalInfo,
+  );
+}

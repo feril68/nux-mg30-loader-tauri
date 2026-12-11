@@ -15,6 +15,7 @@
     saveGeneratedJsonOutput,
     saveAISettings
   } from '$lib/ai/storage'
+  import { buildWebChatPrompt } from '$lib/ai/generator'
 
   const { generateConfig } = useOllama()
 
@@ -107,6 +108,24 @@
       mg30Store.status = `${MG30_MESSAGES.aiLoadError}: ${err instanceof Error ? err.message : String(err)}`
     }
   }
+  async function handleCopyWebChatPrompt() {
+    if (!songName.trim() || !instrumentName.trim()) {
+      mg30Store.status = '⛔ Enter Song and Instrument before copying prompt'
+      return
+    }
+    try {
+      const prompt = await buildWebChatPrompt(
+        songName.trim(),
+        artistName.trim(),
+        instrumentName.trim(),
+        additionalInfo.trim()
+      )
+      await navigator.clipboard.writeText(prompt)
+      mg30Store.status = '📋 Prompt copied! Paste into Gemini/ChatGPT, then paste the reply in JSON Loader'
+    } catch (err) {
+      mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
+    }
+  }
 </script>
 
 <MG30PageLayout title="MG-30 : AI INTEGRATION LOADER">
@@ -175,13 +194,18 @@
   {/snippet}
 
   {#snippet footer()}
-    <MG30FooterActions
-      loadLabel="GENERATE & LOAD TO DEVICE"
-      disableReset={!mg30Store.isConnected || mg30Store.isResettingBypass}
-      disableLoad={disableGenerate}
-      onReset={() => mg30Store.resetAllBypass()}
-      onLoad={handleGenerateAndLoad}
-    />
+    <div class="footer-bar">
+      <button type="button" class="copy-prompt-btn" onclick={handleCopyWebChatPrompt}>
+        COPY PROMPT FOR WEB CHAT
+      </button>
+      <MG30FooterActions
+        loadLabel="GENERATE & LOAD TO DEVICE"
+        disableReset={!mg30Store.isConnected || mg30Store.isResettingBypass}
+        disableLoad={disableGenerate}
+        onReset={() => mg30Store.resetAllBypass()}
+        onLoad={handleGenerateAndLoad}
+      />
+    </div>
   {/snippet}
 </MG30PageLayout>
 
@@ -274,5 +298,33 @@
   .saved-note {
     color: #8f8f8f;
     font-size: 0.8rem;
+  }
+  textarea {
+  min-height: 76px;
+  resize: none;
+  }
+  .footer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+  }
+  .copy-prompt-btn {
+    background: #1a2420;
+    color: #00ff9d;
+    border: 1px solid #00ff9d;
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .copy-prompt-btn:hover {
+    background: #00ff9d;
+    color: #111;
   }
 </style>

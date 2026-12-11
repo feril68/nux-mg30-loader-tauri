@@ -19,6 +19,7 @@
     exportPresetAsJsonFile,
     parseImportedPresetFile
   } from '$lib/mg30/presetLibrary'
+  import { saveAdditionalInfo, saveGeneratedJsonOutput } from '$lib/ai/storage'
 
   let savedPresets = $state<SavedPreset[]>([])
   let selectedPresetId = $state('')
@@ -202,6 +203,31 @@
       mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
     } finally {
       input.value = ''
+    }
+  }
+  function handleJsonPaste(event: ClipboardEvent) {
+    const pasted = event.clipboardData?.getData('text') ?? ''
+    const jsonFenceMatch = pasted.match(/```(?:json)?\s*([\s\S]*?)```/i)
+
+    if (jsonFenceMatch) {
+      event.preventDefault()
+      const rawJson = jsonFenceMatch[1].trim()
+      const reasoning = pasted.replace(jsonFenceMatch[0], '').trim()
+
+      try {
+        const formatted = JSON.stringify(JSON.parse(rawJson), null, 4)
+        jsonText = formatted
+        saveGeneratedJsonOutput(formatted)
+        if (reasoning) {
+          saveAdditionalInfo(reasoning)
+        }
+        mg30Store.status = reasoning
+          ? '✅ Extracted JSON & saved tone reasoning to AI Info'
+          : '✅ Extracted and formatted JSON from chat reply'
+      } catch {
+        jsonText = rawJson
+        mg30Store.status = '⚠ Extracted JSON block, check syntax warnings'
+      }
     }
   }
 </script>

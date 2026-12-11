@@ -36,6 +36,7 @@ pub fn run() {
             ai::get_chat_template,
             ai::ollama_generate,
             ai::gemini_generate,
+            ai::get_chat_reasoning_template,
             save_preset_file
         ])
         .run(tauri::generate_context!())

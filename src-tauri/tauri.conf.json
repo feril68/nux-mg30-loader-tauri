@@ -24,7 +24,8 @@
       "nsis"
     ],
     "resources": [
-      "resources/chat-template.txt"
+      "resources/chat-template.txt",
+      "resources/chat-template-with-reasoning.txt"
     ],
     "icon": [
       "icons/32x32.png",

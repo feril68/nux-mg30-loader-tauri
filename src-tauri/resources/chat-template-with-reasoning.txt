@@ -234,8 +234,8 @@ JSON SCHEMA (follow exact structure, zero comments):
 ```
 
 JOB:
-- CREATE NUX MG30 preset
-- Song: Say Anything
-- Artist: X-Japan (Hide part)
-- Instrument: Guitar Ibanez RGA42FM
-- Additional information: solo part
+- CREATE NUX MG-30 preset
+- Song: {song name}
+- Artist: {artist name}
+- Instrument: {instrument name}
+- Additional information: {additional information}

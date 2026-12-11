@@ -31,5 +31,7 @@ export const api = {
   },
   ai: {
     getChatTemplate: () => invoke<string>("get_chat_template"),
+    getChatReasoningTemplate: () =>
+      invoke<string>("get_chat_reasoning_template"),
   },
 };

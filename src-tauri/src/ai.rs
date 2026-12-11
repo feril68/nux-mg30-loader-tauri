@@ -89,3 +89,15 @@ pub async fn gemini_generate(payload: GeminiPayload) -> Result<AiResponse, Strin
 
     Ok(AiResponse { response })
 }
+
+#[tauri::command]
+pub fn get_chat_reasoning_template(app: AppHandle) -> Result<String, String> {
+    let resource_path = app
+        .path()
+        .resolve(
+            "resources/chat-template-with-reasoning.txt",
+            BaseDirectory::Resource,
+        )
+        .map_err(|e| e.to_string())?;
+    fs::read_to_string(resource_path).map_err(|e| e.to_string())
+}

@@ -5,24 +5,57 @@
   import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
   import { MG30_MESSAGES } from '$lib/mg30/constants'
-  import { useOllama } from '$lib/ai/generator'
-  import { savePresetToLibrary } from '$lib/mg30/presetLibrary'
+  import {
+    useOllama,
+    buildWebChatPrompt,
+    buildWebChatRefinePrompt
+  } from '$lib/ai/generator'
+  import {
+    type SavedPreset,
+    loadSavedPresets,
+    savePresetToLibrary
+  } from '$lib/mg30/presetLibrary'
+  import { isMG30FullConfigLike } from '$lib/mg30/mg30JsonValidation'
+  import type { MG30FullConfig } from '$lib/mg30/types/mg30'
   import {
     type AIProvider,
     getDefaultAISettings,
     loadAISettings,
+    loadGeneratedJsonOutput,
     saveAdditionalInfo,
     saveGeneratedJsonOutput,
     saveAISettings
   } from '$lib/ai/storage'
-  import { buildWebChatPrompt } from '$lib/ai/generator'
 
-  const { generateConfig } = useOllama()
+  const { generateConfig, refineConfig } = useOllama()
 
+  type LoaderMode = 'create' | 'refine'
+
+  const QUICK_TWEAKS = [
+    'Make it brighter for single-coils',
+    'Add subtle slapback delay',
+    'More amp gain & tighter low end',
+    'Add lush ambient reverb',
+    'Tame harsh 3k-6k highs'
+  ]
+
+  let mode = $state<LoaderMode>('create')
+
+  // Create mode fields
   let songName = $state('')
   let artistName = $state('')
   let instrumentName = $state('')
   let additionalInfo = $state('')
+
+  // Refine mode fields
+  let savedPresets = $state<SavedPreset[]>([])
+  let selectedBasePresetId = $state('__last__')
+  let baseConfigJson = $state('')
+  let basePresetLabel = $state('Last Generated Patch')
+  let refinementPrompt = $state('')
+  let previousConfigBackup = $state<MG30FullConfig | null>(null)
+
+  // AI settings
   let provider = $state<AIProvider>('gemini')
   let geminiApiKey = $state('')
   let geminiModel = $state('gemini-2.5-flash')
@@ -31,7 +64,38 @@
   let isSettingsOpen = $state(false)
 
   let isGeminiSelected = $derived(provider === 'gemini')
-  let disableGenerate = $derived(isGeminiSelected && !geminiApiKey.trim())
+
+  let parsedBaseConfig = $derived.by<MG30FullConfig | null>(() => {
+    if (!baseConfigJson.trim()) return null
+    try {
+      const parsed = JSON.parse(baseConfigJson) as Record<string, unknown>
+      const cleaned = { ...parsed }
+      delete cleaned.additionalInfo
+      delete cleaned.presetName
+      return isMG30FullConfigLike(cleaned) ? (cleaned as MG30FullConfig) : null
+    } catch {
+      return null
+    }
+  })
+
+  let disableGenerate = $derived(
+    (isGeminiSelected && !geminiApiKey.trim()) ||
+      (mode === 'refine' && (!parsedBaseConfig || !refinementPrompt.trim()))
+  )
+
+  function syncBaseConfigFromStorage() {
+    savedPresets = loadSavedPresets()
+    const lastRaw = loadGeneratedJsonOutput()
+    if (lastRaw.trim()) {
+      baseConfigJson = lastRaw
+      selectedBasePresetId = '__last__'
+      basePresetLabel = 'Last Generated Patch'
+    } else if (savedPresets.length > 0) {
+      selectedBasePresetId = savedPresets[0].id
+      baseConfigJson = JSON.stringify(savedPresets[0].config, null, 2)
+      basePresetLabel = savedPresets[0].name
+    }
+  }
 
   onMount(() => {
     const settings = loadAISettings()
@@ -39,7 +103,27 @@
     geminiApiKey = settings.geminiApiKey
     geminiModel = settings.geminiModel
     ollamaModel = settings.ollamaModel
+    syncBaseConfigFromStorage()
   })
+
+  function handleSelectBasePreset() {
+    if (selectedBasePresetId === '__last__') {
+      baseConfigJson = loadGeneratedJsonOutput()
+      basePresetLabel = 'Last Generated Patch'
+      return
+    }
+    const found = savedPresets.find((p) => p.id === selectedBasePresetId)
+    if (found) {
+      baseConfigJson = JSON.stringify(found.config, null, 2)
+      basePresetLabel = found.name
+    }
+  }
+
+  function applyQuickTweak(tweak: string) {
+    refinementPrompt = refinementPrompt.trim()
+      ? `${refinementPrompt.trim()}; ${tweak.toLowerCase()}`
+      : tweak
+  }
 
   function persistSettings() {
     const fallback = getDefaultAISettings()
@@ -60,43 +144,76 @@
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
   async function handleGenerateAndLoad() {
-    if (!songName.trim() || !instrumentName.trim()) {
-      mg30Store.status = MG30_MESSAGES.aiValidationError
-      return
-    }
     if (provider === 'gemini' && !geminiApiKey.trim()) {
       mg30Store.status = '❌ Gemini API key is required'
       return
     }
 
+    if (mode === 'create' && (!songName.trim() || !instrumentName.trim())) {
+      mg30Store.status = MG30_MESSAGES.aiValidationError
+      return
+    }
+
+    if (mode === 'refine') {
+      if (!parsedBaseConfig) {
+        mg30Store.status = '⛔ Select or paste a valid MG-30 JSON config to refine'
+        return
+      }
+      if (!refinementPrompt.trim()) {
+        mg30Store.status = '⛔ Describe how you want to refine the tone'
+        return
+      }
+    }
+
     persistSettings()
     mg30Store.appState = 'loading'
+
     try {
-      mg30Store.status = MG30_MESSAGES.aiGenerateStart
-      const generated = await generateConfig(
-        songName,
-        artistName,
-        instrumentName,
-        additionalInfo,
-        { provider, geminiApiKey, geminiModel, ollamaModel }
-      )
+      mg30Store.status =
+        mode === 'refine' ? '🎛 Refining patch with AI...' : MG30_MESSAGES.aiGenerateStart
+
+      const settings = { provider, geminiApiKey, geminiModel, ollamaModel }
+
+      if (mode === 'refine' && parsedBaseConfig) {
+        previousConfigBackup = structuredClone(parsedBaseConfig)
+      }
+
+      const generated =
+        mode === 'refine' && parsedBaseConfig
+          ? await refineConfig(parsedBaseConfig, refinementPrompt.trim(), settings)
+          : await generateConfig(songName, artistName, instrumentName, additionalInfo, settings)
 
       await mg30Store.resetAllBypass()
       mg30Store.status = MG30_MESSAGES.sendingToDevice
       await mg30Store.loadConfig(generated.config)
       mg30Store.status = MG30_MESSAGES.loadSuccess
 
-      saveAdditionalInfo(generated.additionalInfo?.trim() || 'No additionalInfo was provided by AI.')
-      saveGeneratedJsonOutput(
-        JSON.stringify({ ...generated.config, additionalInfo: generated.additionalInfo }, null, 2)
+      const formattedJson = JSON.stringify(
+        { ...generated.config, additionalInfo: generated.additionalInfo },
+        null,
+        2
       )
-      const autoTitle = `${artistName ? artistName + ' - ' : ''}${songName} (${instrumentName})`
-      savePresetToLibrary(autoTitle, generated.config, generated.additionalInfo)
 
-      songName = ''
-      artistName = ''
-      instrumentName = ''
-      additionalInfo = ''
+      saveAdditionalInfo(generated.additionalInfo?.trim() || 'No additionalInfo was provided by AI.')
+      saveGeneratedJsonOutput(formattedJson)
+
+      const autoTitle =
+        mode === 'refine'
+          ? `${basePresetLabel} (Refined)`
+          : `${artistName ? artistName + ' - ' : ''}${songName} (${instrumentName})`
+
+      savedPresets = savePresetToLibrary(autoTitle, generated.config, generated.additionalInfo)
+
+      if (mode === 'create') {
+        songName = ''
+        artistName = ''
+        instrumentName = ''
+        additionalInfo = ''
+      } else {
+        baseConfigJson = formattedJson
+        basePresetLabel = autoTitle
+        refinementPrompt = ''
+      }
 
       await wait(1200)
       mg30Store.appState = 'ready'
@@ -108,12 +225,41 @@
       mg30Store.status = `${MG30_MESSAGES.aiLoadError}: ${err instanceof Error ? err.message : String(err)}`
     }
   }
-  async function handleCopyWebChatPrompt() {
-    if (!songName.trim() || !instrumentName.trim()) {
-      mg30Store.status = '⛔ Enter Song and Instrument before copying prompt'
-      return
-    }
+
+  async function handleRevertPrevious() {
+    if (!previousConfigBackup) return
     try {
+      mg30Store.appState = 'loading'
+      await mg30Store.resetAllBypass()
+      await mg30Store.loadConfig(previousConfigBackup)
+      baseConfigJson = JSON.stringify(previousConfigBackup, null, 2)
+      saveGeneratedJsonOutput(baseConfigJson)
+      previousConfigBackup = null
+      mg30Store.appState = 'ready'
+      mg30Store.status = '↩ Reverted to previous patch'
+    } catch (err) {
+      mg30Store.appState = 'ready'
+      mg30Store.status = `❌ Revert failed: ${err instanceof Error ? err.message : String(err)}`
+    }
+  }
+
+  async function handleCopyWebChatPrompt() {
+    try {
+      if (mode === 'refine') {
+        if (!parsedBaseConfig || !refinementPrompt.trim()) {
+          mg30Store.status = '⛔ Provide a valid base JSON and refinement request first'
+          return
+        }
+        const prompt = buildWebChatRefinePrompt(parsedBaseConfig, refinementPrompt.trim())
+        await navigator.clipboard.writeText(prompt)
+        mg30Store.status = '📋 Refine prompt copied! Paste into Gemini/ChatGPT'
+        return
+      }
+
+      if (!songName.trim() || !instrumentName.trim()) {
+        mg30Store.status = '⛔ Enter Song and Instrument before copying prompt'
+        return
+      }
       const prompt = await buildWebChatPrompt(
         songName.trim(),
         artistName.trim(),
@@ -131,6 +277,36 @@
 <MG30PageLayout title="MG-30 : AI INTEGRATION LOADER">
   {#snippet content()}
     <div class="form-container">
+      <div class="top-controls">
+        <div class="mode-tabs" role="tablist">
+          <button
+            type="button"
+            class="mode-tab"
+            class:active={mode === 'create'}
+            onclick={() => (mode = 'create')}
+          >
+            NEW TONE
+          </button>
+          <button
+            type="button"
+            class="mode-tab"
+            class:active={mode === 'refine'}
+            onclick={() => {
+              mode = 'refine'
+              if (!baseConfigJson.trim()) syncBaseConfigFromStorage()
+            }}
+          >
+            REFINE CURRENT PATCH
+          </button>
+        </div>
+
+        {#if previousConfigBackup}
+          <button type="button" class="revert-btn" onclick={handleRevertPrevious}>
+            ↩ REVERT PREVIOUS
+          </button>
+        {/if}
+      </div>
+
       <div class="settings-section">
         <button type="button" class="settings-header" onclick={() => (isSettingsOpen = !isSettingsOpen)}>
           <span class="settings-title">AI SETTINGS</span>
@@ -168,38 +344,81 @@
         {/if}
       </div>
 
-      <div class="field">
-        <label for="song">Song Name *</label>
-        <input id="song" bind:value={songName} type="text" placeholder="e.g. Enter Sandman" />
-      </div>
-      <div class="field">
-        <label for="artist">Artist Name</label>
-        <input id="artist" bind:value={artistName} type="text" placeholder="e.g. Metallica" />
-      </div>
-      <div class="field">
-        <label for="instrument">Instrument Name *</label>
-        <input id="instrument" bind:value={instrumentName} type="text" placeholder="e.g. Electric Guitar" />
-      </div>
-      <div class="field field-textarea">
-        <label for="notes">Additional Info</label>
-        <textarea
-          id="notes"
-          bind:value={additionalInfo}
-          rows="6"
-          spellcheck="false"
-          placeholder="Describe tone preference, pickup position, amp character, etc."
-        ></textarea>
-      </div>
+      {#if mode === 'create'}
+        <div class="field">
+          <label for="song">Song Name *</label>
+          <input id="song" bind:value={songName} type="text" placeholder="e.g. Enter Sandman" />
+        </div>
+        <div class="field">
+          <label for="artist">Artist Name</label>
+          <input id="artist" bind:value={artistName} type="text" placeholder="e.g. Metallica" />
+        </div>
+        <div class="field">
+          <label for="instrument">Instrument Name *</label>
+          <input id="instrument" bind:value={instrumentName} type="text" placeholder="e.g. Electric Guitar" />
+        </div>
+        <div class="field field-textarea">
+          <label for="notes">Additional Info</label>
+          <textarea
+            id="notes"
+            bind:value={additionalInfo}
+            rows="4"
+            spellcheck="false"
+            placeholder="Describe tone preference, pickup position, amp character, etc."
+          ></textarea>
+        </div>
+      {:else}
+        <div class="field">
+          <label for="base-preset">Base Patch to Refine</label>
+          <select id="base-preset" bind:value={selectedBasePresetId} onchange={handleSelectBasePreset}>
+            <option value="__last__">Last Generated / Loaded AI Patch</option>
+            {#each savedPresets as preset (preset.id)}
+              <option value={preset.id}>{preset.name}</option>
+            {/each}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="refine-request">Refinement Prompt *</label>
+          <input
+            id="refine-request"
+            bind:value={refinementPrompt}
+            type="text"
+            placeholder="e.g. Make it brighter, add tape echo delay, swap amp to brit800..."
+          />
+          <div class="chip-row">
+            {#each QUICK_TWEAKS as tweak}
+              <button type="button" class="tweak-chip" onclick={() => applyQuickTweak(tweak)}>
+                + {tweak}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="field field-textarea">
+          <label for="base-json">
+            Current Config JSON {parsedBaseConfig ? '✓ Valid' : '⚠ Paste valid MG-30 JSON'}
+          </label>
+          <textarea
+            id="base-json"
+            bind:value={baseConfigJson}
+            rows="6"
+            spellcheck="false"
+            class="json-mini"
+            placeholder="Paste an MG-30 JSON preset here or select one above..."
+          ></textarea>
+        </div>
+      {/if}
     </div>
   {/snippet}
 
   {#snippet footer()}
     <div class="footer-bar">
       <button type="button" class="copy-prompt-btn" onclick={handleCopyWebChatPrompt}>
-        COPY PROMPT FOR WEB CHAT
+        {mode === 'refine' ? 'COPY REFINE PROMPT' : 'COPY PROMPT FOR WEB CHAT'}
       </button>
       <MG30FooterActions
-        loadLabel="GENERATE & LOAD TO DEVICE"
+        loadLabel={mode === 'refine' ? 'REFINE & LOAD TO DEVICE' : 'GENERATE & LOAD TO DEVICE'}
         disableReset={!mg30Store.isConnected || mg30Store.isResettingBypass}
         disableLoad={disableGenerate}
         onReset={() => mg30Store.resetAllBypass()}
@@ -213,15 +432,55 @@
   .form-container {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     flex: 1;
     overflow: auto;
     padding-right: 4px;
   }
+  .top-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .mode-tabs {
+    display: flex;
+    gap: 8px;
+  }
+  .mode-tab {
+    background: #1e1e1e;
+    color: #9e9e9e;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 7px 14px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    cursor: pointer;
+  }
+  .mode-tab.active {
+    background: #1a2420;
+    border-color: #00ff9d;
+    color: #00ff9d;
+  }
+  .revert-btn {
+    background: #241e18;
+    color: #ffb84d;
+    border: 1px solid #ffb84d;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .revert-btn:hover {
+    background: #ffb84d;
+    color: #111;
+  }
   .settings-section {
     border: 1px solid #333;
     border-radius: 8px;
-    padding: 12px;
+    padding: 10px 12px;
   }
   .settings-header {
     width: 100%;
@@ -244,20 +503,20 @@
     font-size: 0.9rem;
   }
   .settings-content {
-    margin-top: 10px;
+    margin-top: 8px;
   }
   .field {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 10px;
+    gap: 6px;
   }
   .field-textarea {
     flex: 1;
+    min-height: 0;
   }
   label {
     color: #d4d4d4;
-    font-size: 0.88rem;
+    font-size: 0.84rem;
   }
   input, select, textarea {
     width: 100%;
@@ -265,22 +524,46 @@
     color: #d4d4d4;
     border: 1px solid #333;
     border-radius: 8px;
-    padding: 12px;
+    padding: 10px 12px;
     box-sizing: border-box;
     outline: none;
   }
   textarea {
-    min-height: 110px;
+    min-height: 76px;
     resize: none;
+  }
+  .json-mini {
+    font-family: 'Fira Code', monospace;
+    font-size: 12px;
+    flex: 1;
   }
   input:focus, select:focus, textarea:focus {
     border-color: #00ff9d;
+  }
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .tweak-chip {
+    background: #191919;
+    color: #bdbdbd;
+    border: 1px solid #333;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    cursor: pointer;
+  }
+  .tweak-chip:hover {
+    border-color: #00ff9d;
+    color: #00ff9d;
   }
   .settings-actions {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin-top: 16px;
+    margin-top: 12px;
   }
   .save-btn {
     background: #1e1e1e;
@@ -298,10 +581,6 @@
   .saved-note {
     color: #8f8f8f;
     font-size: 0.8rem;
-  }
-  textarea {
-  min-height: 76px;
-  resize: none;
   }
   .footer-bar {
     display: flex;

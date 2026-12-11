@@ -2,17 +2,27 @@ import type { MG30FullConfig } from "../mg30/types/mg30";
 import type { AISettings } from "./storage";
 import { MODEL_BASE_DICT, KNOB_SCALE } from "../mg30/constants";
 import { api } from "../api";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  getMG30ValidationIssues,
+  isMG30FullConfigLike,
+} from "../mg30/mg30JsonValidation";
 
-type GeneratedAiPayload = {
+export type GeneratedAiPayload = {
   config: MG30FullConfig;
   additionalInfo: string;
 };
 
 type ParsedAiJson = Record<string, unknown>;
-let chatTemplateCache: string | null = null;
 
 function isRecord(value: unknown): value is ParsedAiJson {
-  return !!value && typeof value === "object" && !Array.isArray(value);
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function injectConstantsIntoTemplate(template: string): string {
+  return template
+    .replace("{MODEL_BASE_DICT}", JSON.stringify(MODEL_BASE_DICT))
+    .replace("{KNOB_SCALE}", JSON.stringify(KNOB_SCALE));
 }
 
 function buildFallbackPrompt(
@@ -21,37 +31,15 @@ function buildFallbackPrompt(
   instrumentName: string,
   additionalInfo: string,
 ): string {
-  const artistLine = artistName.trim()
-    ? `Artist: ${artistName.trim()}`
-    : "Artist: (not provided)";
-  const additionalLine = additionalInfo.trim()
-    ? `Additional info: ${additionalInfo.trim()}`
-    : "Additional info: (not provided)";
-
   return [
-    "Create one NUX MG-30 preset JSON for this song profile.",
-    "Return ONLY valid JSON with this shape:",
-    "{",
-    '  "additionalInfo": "Markdown explanation",',
-    '  "chainOrder": [...],',
-    '  "wah": {...},',
-    '  "compressor": {...},',
-    '  "efx": {...},',
-    '  "amp": {...},',
-    '  "eq": {...},',
-    '  "noiseGate": {...},',
-    '  "mod": {...},',
-    '  "delay": {...},',
-    '  "reverb": {...},',
-    '  "ir": {...}',
-    "}",
-    "Do not wrap the JSON in markdown code fences.",
-    "",
-    `Song: ${songName.trim()}`,
-    artistLine,
-    `Instrument: ${instrumentName.trim()}`,
-    additionalLine,
-    "",
+    'You are the NUX MG-30 Gen 2 Tone Engineer. Output ONLY valid RFC 8259 JSON (no markdown fences) matching MG30FullConfig plus an "additionalInfo" markdown string.',
+    `MODEL_BASE_DICT = ${JSON.stringify(MODEL_BASE_DICT)}`,
+    `KNOB_SCALE = ${JSON.stringify(KNOB_SCALE)}`,
+    "JOB:",
+    `- Song: ${songName}`,
+    `- Artist: ${artistName || "Unknown"}`,
+    `- Instrument: ${instrumentName}`,
+    `- Additional information: ${additionalInfo || "None"}`,
   ].join("\n");
 }
 
@@ -62,66 +50,11 @@ function fillChatTemplate(
   instrumentName: string,
   additionalInfo: string,
 ): string {
-  const resolvedSong = songName.trim() || "-";
-  const resolvedArtist = artistName.trim() || "-";
-  const resolvedInstrument = instrumentName.trim() || "-";
-  const resolvedAdditional = additionalInfo.trim() || "-";
-
-  return template
-    .split("{song name}")
-    .join(resolvedSong)
-    .split("{artist name}")
-    .join(resolvedArtist)
-    .split("{instrument name}")
-    .join(resolvedInstrument)
-    .split("{additional information}")
-    .join(resolvedAdditional);
-}
-
-function injectConstantsIntoTemplate(template: string): string {
-  const modelBaseDictText = JSON.stringify(MODEL_BASE_DICT, null, 2);
-  const knobScaleText = JSON.stringify(KNOB_SCALE, null, 2);
-
-  if (
-    template.includes("{MODEL_BASE_DICT}") ||
-    template.includes("{KNOB_SCALE}")
-  ) {
-    return template
-      .split("{MODEL_BASE_DICT}")
-      .join(modelBaseDictText)
-      .split("{KNOB_SCALE}")
-      .join(knobScaleText);
-  }
-
-  const modelHeader =
-    "- ONLY use models block found in this dict: MODEL_BASE_DICT = ";
-  const knobHeader = "- ONLY use values within the ranges in: KNOB_SCALE = ";
-  const nameRuleLine =
-    "- `name` fields MUST be exact MODEL_BASE_DICT keys (case-sensitive), never display labels.";
-
-  let normalized = template;
-
-  const modelSectionRegex =
-    /- ONLY use models block found in this dict: MODEL_BASE_DICT =[\s\S]*?- ONLY use values within the ranges in: KNOB_SCALE =/m;
-
-  if (modelSectionRegex.test(normalized)) {
-    normalized = normalized.replace(
-      modelSectionRegex,
-      `${modelHeader}${modelBaseDictText}\n${knobHeader}`,
-    );
-  }
-
-  const knobSectionRegex =
-    /- ONLY use values within the ranges in: KNOB_SCALE =[\s\S]*?- `name` fields MUST be exact MODEL_BASE_DICT keys \(case-sensitive\), never display labels\./m;
-
-  if (knobSectionRegex.test(normalized)) {
-    normalized = normalized.replace(
-      knobSectionRegex,
-      `${knobHeader}${knobScaleText}\n${nameRuleLine}`,
-    );
-  }
-
-  return normalized;
+  return injectConstantsIntoTemplate(template)
+    .replace("{song name}", songName)
+    .replace("{artist name}", artistName || "Unknown")
+    .replace("{instrument name}", instrumentName)
+    .replace("{additional information}", additionalInfo || "None");
 }
 
 async function buildPrompt(
@@ -130,16 +63,16 @@ async function buildPrompt(
   instrumentName: string,
   additionalInfo: string,
 ): Promise<string> {
-  if (!chatTemplateCache) {
-    try {
-      const loadedTemplate = await api.ai.getChatTemplate();
-      chatTemplateCache = injectConstantsIntoTemplate(loadedTemplate);
-    } catch {
-      chatTemplateCache = null;
-    }
-  }
-
-  if (!chatTemplateCache) {
+  try {
+    const rawTemplate = await invoke<string>("get_chat_template");
+    return fillChatTemplate(
+      rawTemplate,
+      songName,
+      artistName,
+      instrumentName,
+      additionalInfo,
+    );
+  } catch {
     return buildFallbackPrompt(
       songName,
       artistName,
@@ -147,84 +80,108 @@ async function buildPrompt(
       additionalInfo,
     );
   }
+}
 
-  return fillChatTemplate(
-    chatTemplateCache,
-    songName,
-    artistName,
-    instrumentName,
-    additionalInfo,
-  );
+function buildRefinePrompt(
+  currentConfig: MG30FullConfig,
+  refinementInstruction: string,
+  contextNotes = "",
+): string {
+  return [
+    "You are the NUX MG-30 Gen 2 Tone Engineer. Refine the CURRENT_PRESET_JSON below according to the user's REFINEMENT_REQUEST.",
+    "",
+    "DICTIONARIES (strictly valid keys & ranges):",
+    `MODEL_BASE_DICT = ${JSON.stringify(MODEL_BASE_DICT)}`,
+    `KNOB_SCALE = ${JSON.stringify(KNOB_SCALE)}`,
+    "",
+    "STRICT RULES:",
+    '1. Output ONLY raw, valid RFC 8259 JSON (no ``` fences, no comments, no trailing commas). Escape newlines inside "additionalInfo" as \\n.',
+    "2. Preserve existing blocks, models, chainOrder, and parameters from CURRENT_PRESET_JSON unless the REFINEMENT_REQUEST calls for changing or adding them.",
+    "3. Every model `name`, `ir.cabinetName`, `irMicType`, `irMicPosition`, and parameter key MUST exist in MODEL_BASE_DICT, with numeric values strictly inside KNOB_SCALE.",
+    '4. `chainOrder` must always contain all 9 blocks: ["noiseGate", "compressor", "efx", "amp", "ir", "eq", "mod", "delay", "reverb"]. Set `reorderMode` to "stable" if `chainOrder` is non-default or any block uses `isSwap: true`; otherwise "fast".',
+    '5. Include a top-level "additionalInfo" string summarizing what you changed and why.',
+    "",
+    "CURRENT_PRESET_JSON:",
+    JSON.stringify(currentConfig, null, 2),
+    "",
+    `REFINEMENT_REQUEST: ${refinementInstruction}`,
+    contextNotes ? `EXTRA CONTEXT: ${contextNotes}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function extractJsonObject(raw: string): string {
   const trimmed = raw.trim();
-  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-    return trimmed;
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
+
+  const firstBrace = candidate.indexOf("{");
+  const lastBrace = candidate.lastIndexOf("}");
+  if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
+    throw new Error("AI response did not contain a valid JSON object.");
   }
-
-  const firstBrace = trimmed.indexOf("{");
-  if (firstBrace === -1) {
-    throw new Error("No JSON object found in Ollama response");
-  }
-
-  let depth = 0;
-  let start = -1;
-
-  for (let i = firstBrace; i < trimmed.length; i++) {
-    const char = trimmed[i];
-    if (char === "{") {
-      if (depth === 0) {
-        start = i;
-      }
-      depth += 1;
-    } else if (char === "}") {
-      depth -= 1;
-      if (depth === 0 && start >= 0) {
-        return trimmed.slice(start, i + 1);
-      }
-    }
-  }
-
-  throw new Error("Invalid JSON object in Ollama response");
+  return candidate.slice(firstBrace, lastBrace + 1);
 }
 
 function normalizeGeneratedPayload(parsed: unknown): GeneratedAiPayload {
   if (!isRecord(parsed)) {
-    throw new Error("Generated response is not a JSON object");
+    throw new Error("AI response root must be a JSON object.");
   }
 
-  let additionalInfo = "";
+  const additionalInfo =
+    typeof parsed.additionalInfo === "string" ? parsed.additionalInfo : "";
 
-  if (typeof parsed.additionalInfo === "string") {
-    additionalInfo = parsed.additionalInfo;
-  }
+  const configCandidate: Record<string, unknown> = { ...parsed };
+  delete configCandidate.additionalInfo;
+  delete configCandidate.presetName;
 
-  const sourceConfig = isRecord(parsed.config) ? parsed.config : parsed;
-  const {
-    additionalInfo: nestedAdditionalInfo,
-    ...configWithoutAdditionalInfo
-  } = sourceConfig;
-
-  if (!additionalInfo && typeof nestedAdditionalInfo === "string") {
-    additionalInfo = nestedAdditionalInfo;
+  if (!isMG30FullConfigLike(configCandidate)) {
+    const issues = getMG30ValidationIssues(configCandidate);
+    throw new Error(
+      issues.length > 0
+        ? `Invalid MG-30 config: ${issues.slice(0, 3).join("; ")}`
+        : "AI output did not match MG-30 preset structure.",
+    );
   }
 
   return {
-    config: configWithoutAdditionalInfo as MG30FullConfig,
+    config: configCandidate as MG30FullConfig,
     additionalInfo,
   };
 }
 
-export function useOllama(): {
-  generateConfig: (
-    songName: string,
-    artistName: string,
-    instrumentName: string,
-    additionalInfo: string,
-    settings: AISettings,
-  ) => Promise<GeneratedAiPayload>;
-} {
+async function runPromptAgainstProvider(
+  prompt: string,
+  settings: AISettings,
+): Promise<GeneratedAiPayload> {
+  let rawResponse = "";
+
+  if (settings.provider === "gemini") {
+    const res = await invoke<{ response: string }>("gemini_generate", {
+      payload: {
+        apiKey: settings.geminiApiKey.trim(),
+        model: settings.geminiModel.trim() || "gemini-2.5-flash",
+        prompt,
+      },
+    });
+    rawResponse = res.response;
+  } else {
+    const res = await invoke<{ response: string }>("ollama_generate", {
+      payload: {
+        model: settings.ollamaModel.trim() || "mg30-ai",
+        prompt,
+      },
+    });
+    rawResponse = res.response;
+  }
+
+  const jsonStr = extractJsonObject(rawResponse);
+  const parsed = JSON.parse(jsonStr) as unknown;
+  return normalizeGeneratedPayload(parsed);
+}
+
+export function useOllama() {
   async function generateConfig(
     songName: string,
     artistName: string,
@@ -238,36 +195,24 @@ export function useOllama(): {
       instrumentName,
       additionalInfo,
     );
-    const provider = settings.provider;
-
-    if (provider === "gemini") {
-      console.log("[AI][Gemini] Prompt sent to model:");
-      console.log(prompt);
-    }
-
-    const result =
-      provider === "gemini"
-        ? await api.gemini.generate({
-            apiKey: settings.geminiApiKey,
-            model: settings.geminiModel,
-            prompt,
-          })
-        : await api.ollama.generate({
-            model: settings.ollamaModel,
-            prompt,
-            stream: false,
-            format: "json",
-          });
-
-    const jsonStr = extractJsonObject(result.response);
-    const parsed = JSON.parse(jsonStr) as unknown;
-
-    return normalizeGeneratedPayload(parsed);
+    return runPromptAgainstProvider(prompt, settings);
   }
 
-  return {
-    generateConfig,
-  };
+  async function refineConfig(
+    currentConfig: MG30FullConfig,
+    refinementInstruction: string,
+    settings: AISettings,
+    contextNotes = "",
+  ): Promise<GeneratedAiPayload> {
+    const prompt = buildRefinePrompt(
+      currentConfig,
+      refinementInstruction,
+      contextNotes,
+    );
+    return runPromptAgainstProvider(prompt, settings);
+  }
+
+  return { generateConfig, refineConfig };
 }
 
 export async function buildWebChatPrompt(
@@ -276,12 +221,32 @@ export async function buildWebChatPrompt(
   instrumentName: string,
   additionalInfo: string,
 ): Promise<string> {
-  const template = await api.ai.getChatReasoningTemplate();
-  return fillChatTemplate(
-    template,
-    songName,
-    artistName,
-    instrumentName,
-    additionalInfo,
-  );
+  try {
+    const rawTemplate = await invoke<string>("get_chat_reasoning_template");
+    return fillChatTemplate(
+      rawTemplate,
+      songName,
+      artistName,
+      instrumentName,
+      additionalInfo,
+    );
+  } catch {
+    return buildFallbackPrompt(
+      songName,
+      artistName,
+      instrumentName,
+      additionalInfo,
+    );
+  }
+}
+
+export function buildWebChatRefinePrompt(
+  currentConfig: MG30FullConfig,
+  refinementInstruction: string,
+): string {
+  return [
+    buildRefinePrompt(currentConfig, refinementInstruction),
+    "",
+    "Output Section 1 (brief Markdown summary of changes) and Section 2 (ONE ```json code block without `additionalInfo` inside the JSON).",
+  ].join("\n");
 }

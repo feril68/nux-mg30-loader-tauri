@@ -3,6 +3,9 @@
   import { goto } from '$app/navigation'
   import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
   import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
+  import AISettingsPanel from '$lib/components/AISettingsPanel.svelte'
+  import NewToneForm from '$lib/components/NewToneForm.svelte'
+  import RefinePatchForm from '$lib/components/RefinePatchForm.svelte'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
   import { MG30_MESSAGES } from '$lib/mg30/constants'
   import {
@@ -31,14 +34,6 @@
   const { generateConfig, refineConfig } = useOllama()
 
   type LoaderMode = 'create' | 'refine'
-
-  const QUICK_TWEAKS = [
-    'Make it brighter for single-coils',
-    'Add subtle slapback delay',
-    'More amp gain & tighter low end',
-    'Add lush ambient reverb',
-    'Tame harsh 3k-6k highs'
-  ]
 
   let mode = $state<LoaderMode>('create')
 
@@ -314,107 +309,35 @@
         {/if}
       </div>
 
-      <div class="settings-section">
-        <button type="button" class="settings-header" onclick={() => (isSettingsOpen = !isSettingsOpen)}>
-          <span class="settings-title">AI SETTINGS</span>
-          <span class="settings-toggle">{isSettingsOpen ? '▲' : '▼'}</span>
-        </button>
-        {#if isSettingsOpen}
-          <div class="settings-content">
-            <div class="field">
-              <label for="provider">Provider</label>
-              <select id="provider" bind:value={provider}>
-                <option value="gemini">Gemini API</option>
-                <option value="ollama">Ollama (Local)</option>
-              </select>
-            </div>
-            {#if isGeminiSelected}
-              <div class="field">
-                <label for="gemini-key">Gemini API Key *</label>
-                <input id="gemini-key" bind:value={geminiApiKey} type="password" placeholder="Paste your Gemini API key" />
-              </div>
-              <div class="field">
-                <label for="gemini-model">Gemini Model</label>
-                <input id="gemini-model" bind:value={geminiModel} type="text" placeholder="e.g. gemini-2.5-flash" />
-              </div>
-            {:else}
-              <div class="field">
-                <label for="ollama-model">Ollama Model</label>
-                <input id="ollama-model" bind:value={ollamaModel} type="text" placeholder="e.g. mg30-ai" />
-              </div>
-            {/if}
-            <div class="settings-actions">
-              <button type="button" class="save-btn" onclick={persistSettings}>SAVE SETTINGS</button>
-              <span class="saved-note">{settingsSavedMessage || '\u00A0'}</span>
-            </div>
-          </div>
-        {/if}
-      </div>
+      <AISettingsPanel
+        isOpen={isSettingsOpen}
+        bind:provider
+        bind:geminiApiKey
+        bind:geminiModel
+        bind:ollamaModel
+        savedMessage={settingsSavedMessage}
+        onToggle={() => (isSettingsOpen = !isSettingsOpen)}
+        onSave={persistSettings}
+      />
 
       {#if mode === 'create'}
-        <div class="field">
-          <label for="song">Song Name *</label>
-          <input id="song" bind:value={songName} type="text" placeholder="e.g. Enter Sandman" />
-        </div>
-        <div class="field">
-          <label for="artist">Artist Name</label>
-          <input id="artist" bind:value={artistName} type="text" placeholder="e.g. Metallica" />
-        </div>
-        <div class="field">
-          <label for="instrument">Instrument Name *</label>
-          <input id="instrument" bind:value={instrumentName} type="text" placeholder="e.g. Electric Guitar" />
-        </div>
-        <div class="field field-textarea">
-          <label for="notes">Additional Info</label>
-          <textarea
-            id="notes"
-            bind:value={additionalInfo}
-            rows="4"
-            spellcheck="false"
-            placeholder="Describe tone preference, pickup position, amp character, etc."
-          ></textarea>
-        </div>
+        <NewToneForm
+          bind:songName
+          bind:artistName
+          bind:instrumentName
+          bind:additionalInfo
+        />
       {:else}
-        <div class="field">
-          <label for="base-preset">Base Patch to Refine</label>
-          <select id="base-preset" bind:value={selectedBasePresetId} onchange={handleSelectBasePreset}>
-            <option value="__last__">Active / Last Edited Patch ({mg30Store.activePresetName})</option>
-            {#each savedPresets as preset (preset.id)}
-              <option value={preset.id}>{preset.name}</option>
-            {/each}
-          </select>
-        </div>
-
-        <div class="field">
-          <label for="refine-request">Refinement Prompt *</label>
-          <input
-            id="refine-request"
-            bind:value={refinementPrompt}
-            type="text"
-            placeholder="e.g. Make it brighter, add tape echo delay, swap amp to brit800..."
-          />
-          <div class="chip-row">
-            {#each QUICK_TWEAKS as tweak}
-              <button type="button" class="tweak-chip" onclick={() => applyQuickTweak(tweak)}>
-                + {tweak}
-              </button>
-            {/each}
-          </div>
-        </div>
-
-        <div class="field field-textarea">
-          <label for="base-json">
-            Current Config JSON {parsedBaseConfig ? '✓ Valid' : '⚠ Paste valid MG-30 JSON'}
-          </label>
-          <textarea
-            id="base-json"
-            bind:value={baseConfigJson}
-            rows="6"
-            spellcheck="false"
-            class="json-mini"
-            placeholder="Paste an MG-30 JSON preset here or select one above..."
-          ></textarea>
-        </div>
+        <RefinePatchForm
+          {savedPresets}
+          activePresetName={mg30Store.activePresetName}
+          bind:selectedBasePresetId
+          bind:refinementPrompt
+          bind:baseConfigJson
+          {parsedBaseConfig}
+          onSelectBasePreset={handleSelectBasePreset}
+          onApplyQuickTweak={applyQuickTweak}
+        />
       {/if}
     </div>
   {/snippet}
@@ -483,111 +406,6 @@
   .revert-btn:hover {
     background: #ffb84d;
     color: #111;
-  }
-  .settings-section {
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 10px 12px;
-  }
-  .settings-header {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: transparent;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-  }
-  .settings-title {
-    color: #00ff9d;
-    font-size: 0.82rem;
-    font-weight: 700;
-    letter-spacing: 1px;
-  }
-  .settings-toggle {
-    color: #8f8f8f;
-    font-size: 0.9rem;
-  }
-  .settings-content {
-    margin-top: 8px;
-  }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .field-textarea {
-    flex: 1;
-    min-height: 0;
-  }
-  label {
-    color: #d4d4d4;
-    font-size: 0.84rem;
-  }
-  input, select, textarea {
-    width: 100%;
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 10px 12px;
-    box-sizing: border-box;
-    outline: none;
-  }
-  textarea {
-    min-height: 76px;
-    resize: none;
-  }
-  .json-mini {
-    font-family: 'Fira Code', monospace;
-    font-size: 12px;
-    flex: 1;
-  }
-  input:focus, select:focus, textarea:focus {
-    border-color: #00ff9d;
-  }
-  .chip-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 2px;
-  }
-  .tweak-chip {
-    background: #191919;
-    color: #bdbdbd;
-    border: 1px solid #333;
-    border-radius: 999px;
-    padding: 4px 10px;
-    font-size: 0.72rem;
-    cursor: pointer;
-  }
-  .tweak-chip:hover {
-    border-color: #00ff9d;
-    color: #00ff9d;
-  }
-  .settings-actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 12px;
-  }
-  .save-btn {
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 4px;
-    padding: 8px 12px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .save-btn:hover {
-    border-color: #00ff9d;
-    color: #00ff9d;
-  }
-  .saved-note {
-    color: #8f8f8f;
-    font-size: 0.8rem;
   }
   .footer-bar {
     display: flex;

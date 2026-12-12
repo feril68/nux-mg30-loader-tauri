@@ -43,12 +43,18 @@ describe("update checks", () => {
   });
 
   it("explains an unconfigured updater", async () => {
-    mocks.check.mockRejectedValue(new Error("No updater endpoints configured"));
+    for (const detail of [
+      "No updater endpoints configured",
+      "Updater does not have any endpoints set.",
+      "invalid public key",
+    ]) {
+      mocks.check.mockRejectedValue(new Error(detail));
 
-    await expect(checkForUpdates()).resolves.toEqual({
-      status: "unconfigured",
-      message: "Update checks are not configured for this build.",
-    });
+      await expect(checkForUpdates()).resolves.toEqual({
+        status: "unconfigured",
+        message: "Update checks are not configured for this build.",
+      });
+    }
   });
 
   it("surfaces other failures", async () => {

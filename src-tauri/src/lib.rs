@@ -63,3 +63,42 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+
+#[cfg(test)]
+mod config_tests {
+    use serde_json::Value;
+
+    /// The updater plugin deserializes its own section while the app starts and
+    /// aborts the process when the section is missing or malformed. Keep a valid
+    /// (empty) section and prove it stays parseable.
+    #[test]
+    fn the_updater_config_section_is_valid() {
+        let raw = include_str!("../tauri.conf.json");
+        let config: Value = serde_json::from_str(raw).expect("tauri.conf.json is not valid JSON");
+
+        let section = config
+            .get("plugins")
+            .and_then(|plugins| plugins.get("updater"))
+            .expect("plugins.updater must exist: the updater plugin rejects a missing section at startup");
+
+        let parsed: Result<tauri_plugin_updater::Config, _> =
+            serde_json::from_value(section.clone());
+        assert!(
+            parsed.is_ok(),
+            "plugins.updater cannot be deserialized: {:?}",
+            parsed.err()
+        );
+    }
+
+    #[test]
+    fn the_updater_section_is_left_unconfigured() {
+        let raw = include_str!("../tauri.conf.json");
+        let config: Value = serde_json::from_str(raw).expect("tauri.conf.json is not valid JSON");
+        let section = &config["plugins"]["updater"];
+
+        // An empty endpoint list is what makes the in-app check report
+        // "not configured" instead of reaching out to a non-existent server.
+        assert_eq!(section["endpoints"], Value::Array(Vec::new()));
+        assert_eq!(section["pubkey"], Value::String(String::new()));
+    }
+}

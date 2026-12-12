@@ -124,10 +124,12 @@ To enable real update checks:
 
 1. Generate a signing keypair once, keeping the private key outside the repo:
    `npm run tauri -- signer generate -w ~/.tauri/mg30.key`
-2. In `src-tauri/tauri.conf.json`, add a top-level `plugins.updater` block with
-   the generated public key (`pubkey`) and the URL that will serve `latest.json`
-   (`endpoints`; for GitHub Releases:
+2. In `src-tauri/tauri.conf.json`, fill in the existing (empty) `plugins.updater`
+   block: the generated public key as `pubkey` and the URL that will serve
+   `latest.json` in `endpoints` (for GitHub Releases:
    `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`).
+   Keep the block present even when it is empty — the plugin refuses to start
+   without it, which `cargo test` now checks.
 3. Set `bundle.createUpdaterArtifacts` to `true` and export
    `TAURI_SIGNING_PRIVATE_KEY` (plus its password, if any) when building, so the
    installer is signed and the release metadata is produced.

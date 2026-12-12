@@ -19,7 +19,7 @@ export async function currentAppVersion(): Promise<string> {
 }
 
 function looksUnconfigured(message: string): boolean {
-  return /endpoint|not configured|no updater|updater is disabled/i.test(message);
+  return /endpoint|not configured|no updater|updater is disabled|public key|pubkey/i.test(message);
 }
 
 /**

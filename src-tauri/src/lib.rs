@@ -101,4 +101,34 @@ mod config_tests {
         assert_eq!(section["endpoints"], Value::Array(Vec::new()));
         assert_eq!(section["pubkey"], Value::String(String::new()));
     }
+
+    /// One version number, one place to bump it.
+    #[test]
+    fn the_version_is_defined_in_one_place() {
+        let package: Value = serde_json::from_str(include_str!("../../package.json"))
+            .expect("package.json is not valid JSON");
+        let package_version = package["version"]
+            .as_str()
+            .expect("package.json has no version")
+            .to_string();
+
+        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(
+            config["version"],
+            Value::String("../package.json".to_string()),
+            "tauri.conf.json must read the app version from package.json"
+        );
+
+        let manifest = include_str!("../Cargo.toml");
+        let crate_version = manifest
+            .lines()
+            .find_map(|line| line.strip_prefix("version = \""))
+            .and_then(|rest| rest.split('"').next())
+            .expect("Cargo.toml has no package version");
+
+        assert_eq!(
+            crate_version, package_version,
+            "Cargo.toml and package.json versions must match"
+        );
+    }
 }

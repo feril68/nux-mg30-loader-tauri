@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MG30Engine } from "$lib/mg30/core/midi-engine";
+import {
+  MG30Engine,
+  MIDI_PORT_QUERY_TIMEOUT_MS,
+  MIDI_WRITE_TIMEOUT_MS,
+} from "$lib/mg30/core/midi-engine";
 
 const midi = vi.hoisted(() => ({
   list: vi.fn(),
@@ -7,6 +11,10 @@ const midi = vi.hoisted(() => ({
   send: vi.fn(),
 }));
 vi.mock("$lib/api", () => ({ api: { midi } }));
+
+function never<T>(): Promise<T> {
+  return new Promise<T>(() => undefined);
+}
 
 describe("native MIDI engine", () => {
   beforeEach(() => {
@@ -75,6 +83,52 @@ describe("native MIDI engine", () => {
     engine.sendCC(12, 64);
 
     expect(midi.send).not.toHaveBeenCalled();
+    engine.destroy();
+  });
+
+  it("gives up on a stalled port query so the shell can settle", async () => {
+    midi.list.mockReturnValue(never());
+    const engine = new MG30Engine();
+    const onStateChange = vi.fn();
+
+    const setup = engine.setup(onStateChange);
+    const settled = vi.fn();
+    void setup.then(settled);
+
+    await vi.advanceTimersByTimeAsync(MIDI_PORT_QUERY_TIMEOUT_MS - 1);
+    expect(settled).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(2);
+    await setup;
+
+    expect(settled).toHaveBeenCalledOnce();
+    expect(engine.isConnected).toBe(false);
+    engine.destroy();
+  });
+
+  it("rejects a stalled SysEx write instead of hanging the load", async () => {
+    const engine = new MG30Engine();
+    await engine.setup(() => undefined);
+    expect(engine.isConnected).toBe(true);
+
+    midi.send.mockReturnValue(never());
+    const write = engine.sendSysEx([0xf0, 0x7d]);
+    const assertion = expect(write).rejects.toThrow(/No response from the MG-30/);
+
+    await vi.advanceTimersByTimeAsync(MIDI_WRITE_TIMEOUT_MS);
+    await assertion;
+
+    engine.destroy();
+  });
+
+  it("does not raise unhandled failures for live control changes", async () => {
+    const engine = new MG30Engine();
+    await engine.setup(() => undefined);
+
+    midi.send.mockRejectedValue(new Error("port gone"));
+    expect(() => engine.sendCC(7, 10)).not.toThrow();
+    await Promise.resolve();
+
     engine.destroy();
   });
 });

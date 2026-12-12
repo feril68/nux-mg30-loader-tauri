@@ -16,6 +16,8 @@ export default defineConfig({
     },
   ],
   webServer: {
+    // The dev script passes --bypass-lock: a killed dev server leaves a stale
+    // lock behind, which would otherwise block the suite until someone deletes it.
     command: "npm run dev -- --host 127.0.0.1",
     url: "http://127.0.0.1:1420",
     reuseExistingServer: true,

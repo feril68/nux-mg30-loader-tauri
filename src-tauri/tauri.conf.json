@@ -1,6 +1,6 @@
 {
   "productName": "NUX MG-30 Preset Loader",
-  "version": "1.0.0",
+  "version": "../package.json",
   "identifier": "com.ferilbp.nuxmg30loader",
   "build": {
     "beforeDevCommand": "npm run dev",

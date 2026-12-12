@@ -276,3 +276,8 @@ src-tauri/
   resources/          Bundled AI prompt templates
 e2e/                  Playwright browser end-to-end tests
 ```
+
+If a dev server is killed instead of stopped, Vite can refuse to start with
+`Pass --bypass-lock to bypass this check`. Delete the stale lock and retry:
+`Remove-Item -Recurse -Force node_modules/.vite/lock`. The Playwright harness
+already passes `--bypass-lock`, so this only affects manual `npm run dev`.

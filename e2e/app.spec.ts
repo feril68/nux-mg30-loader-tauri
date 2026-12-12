@@ -446,3 +446,44 @@ test("refuses to overwrite another preset by name", async ({ page }) => {
 
   await expect(page.locator(".status-notice")).toContainText("already exists");
 });
+
+test("keeps a ten-block signal chain in a single row", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  // A patch whose chainOrder includes the wah is valid and has ten blocks.
+  const tenBlockConfig = {
+    ...offlineConfig,
+    chainOrder: [
+      "wah",
+      "noiseGate",
+      "compressor",
+      "efx",
+      "amp",
+      "ir",
+      "eq",
+      "mod",
+      "delay",
+      "reverb",
+    ],
+  };
+  await page.locator(".json-area").fill(JSON.stringify(tenBlockConfig));
+
+  const pills = page.locator("[data-chain-block]");
+  await expect(pills).toHaveCount(10);
+
+  const rowTops = await pills.evaluateAll((elements) =>
+    elements.map((element) => Math.round(element.getBoundingClientRect().top)),
+  );
+  expect(new Set(rowTops).size).toBe(1);
+});
+
+test("shows a recoverable error page for unknown routes", async ({ page }) => {
+  await page.goto("/missing-route");
+
+  await expect(page.getByRole("heading", { name: "404" })).toBeVisible();
+  await expect(page.locator(".diagnostics-body")).toContainText("Route 404");
+
+  await page.getByRole("button", { name: "GO TO JSON LOADER" }).click();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+});

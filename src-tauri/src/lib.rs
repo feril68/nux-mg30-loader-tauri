@@ -19,8 +19,7 @@ fn save_preset_file(
         .map_err(|e| format!("Failed to locate Downloads folder: {}", e))?;
 
     let full_path = download_dir.join(&filename);
-    fs::write(&full_path, content)
-        .map_err(|e| format!("Failed to write file: {}", e))?;
+    fs::write(&full_path, content).map_err(|e| format!("Failed to write file: {}", e))?;
 
     Ok(full_path.to_string_lossy().to_string())
 }

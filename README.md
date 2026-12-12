@@ -87,9 +87,16 @@ npm run test:e2e       # Playwright, mocked Tauri bridge
 ```
 
 `npm run format` rewrites files in place, and `npm run lint:fix` applies the
-automatic ESLint fixes. CI (`.github/workflows/ci.yml`) runs format, lint,
-types, unit tests and a production build in one job, and the Playwright suite in
-a second job.
+automatic ESLint fixes. The Rust side has the same treatment:
+
+```powershell
+cargo fmt --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+CI (`.github/workflows/ci.yml`) runs the frontend gates and a production build
+in one job, the Playwright suite in a second, and Rust formatting plus tests in a
+third.
 
 ## Connecting to an MG-30
 

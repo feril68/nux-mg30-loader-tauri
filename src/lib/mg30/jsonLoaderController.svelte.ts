@@ -13,11 +13,14 @@ import {
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
 import { createJsonHistory } from "$lib/mg30/jsonHistory.svelte";
 import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
-import { loadEditorDraft, saveEditorDraft } from "$lib/mg30/draftStorage";
+import { loadEditorDraft, saveEditorDraft, type EditorDraft } from "$lib/mg30/draftStorage";
 import { evaluateEditorJson } from "$lib/mg30/editor/editorJson";
 import { findSingleParamChange } from "$lib/mg30/editor/paramDiff";
 import { getModelSourceBlock } from "$lib/mg30/swap";
 import { BlockEditorController } from "$lib/mg30/editor/blockEditorController.svelte";
+
+/** Coalescing window for draft writes while the user types or drags. */
+const DRAFT_WRITE_DELAY_MS = 250;
 
 /**
  * Page controller for the JSON loader.
@@ -49,6 +52,8 @@ export class JsonLoaderController {
   private lastPersistedJson: string | null = this.initial.json;
   private lastPersistedName: string | null = this.initial.presetName;
   private lastPersistedPresetId: string | null = this.initial.presetId;
+  private pendingDraft: Omit<EditorDraft, "savedAt"> | null = null;
+  private draftTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     if (this.initial.presetName) {
@@ -93,8 +98,10 @@ export class JsonLoaderController {
   }
 
   /**
-   * Mirrors the editor into durable storage so navigating between pages, or
-   * closing the app, cannot silently discard unsaved work.
+   * Schedules the editor into durable storage so navigating between pages, or
+   * closing the app, cannot silently discard unsaved work. Writes are coalesced
+   * so dragging a slider does not hit storage on every frame; call
+   * `flushDraft()` to write a pending change immediately.
    */
   persistDraft() {
     const json = this.jsonText;
@@ -109,16 +116,32 @@ export class JsonLoaderController {
       return;
     }
 
-    const saved = saveEditorDraft({
+    this.pendingDraft = {
       json,
       baseline: this.history.baseline,
       presetId,
       presetName,
-    });
-    if (saved) {
-      this.lastPersistedJson = json;
-      this.lastPersistedName = presetName;
-      this.lastPersistedPresetId = presetId;
+    };
+
+    if (this.draftTimer !== null) return;
+    this.draftTimer = setTimeout(() => this.flushDraft(), DRAFT_WRITE_DELAY_MS);
+  }
+
+  /** Writes any pending draft immediately (editor blur, navigation, close). */
+  flushDraft() {
+    if (this.draftTimer !== null) {
+      clearTimeout(this.draftTimer);
+      this.draftTimer = null;
+    }
+
+    const draft = this.pendingDraft;
+    if (!draft) return;
+    this.pendingDraft = null;
+
+    if (saveEditorDraft(draft)) {
+      this.lastPersistedJson = draft.json;
+      this.lastPersistedName = draft.presetName;
+      this.lastPersistedPresetId = draft.presetId;
     }
   }
 

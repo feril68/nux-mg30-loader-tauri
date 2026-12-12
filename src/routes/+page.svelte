@@ -20,10 +20,10 @@
   });
 
   // Persist the editor draft so page changes and app restarts cannot discard
-  // unsaved work. Reading these values inside persistDraft() is what makes the
-  // effect re-run on every edit.
+  // unsaved work. Writes are coalesced; leaving the page flushes the pending one.
   $effect(() => {
     ctrl.persistDraft();
+    return () => ctrl.flushDraft();
   });
 
   let editorStats = $derived.by(() => {
@@ -113,7 +113,10 @@
         spellcheck="false"
         class="json-area"
         onpaste={(e) => ctrl.handlePaste(e)}
-        onblur={() => ctrl.tryFormatEditorJson()}
+        onblur={() => {
+          ctrl.tryFormatEditorJson();
+          ctrl.flushDraft();
+        }}
         onkeydown={(e) => ctrl.handleEditorKeydown(e)}
         aria-label="Patch JSON"></textarea>
       <div class="editor-meta">

@@ -138,7 +138,9 @@
   }
   .chain-strip {
     display: grid;
-    grid-template-columns: repeat(9, minmax(0, 1fr));
+    /* Fits whatever chainOrder holds: the default nine blocks, or ten when a
+       patch includes the wah in its chain. */
+    grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
     border: 1px solid var(--line);
     border-radius: var(--r-2);
     background: linear-gradient(var(--panel), #101314);
@@ -280,10 +282,5 @@
   .pill-model.is-off {
     color: var(--ink-3);
     letter-spacing: 0.1em;
-  }
-  @media (max-width: 820px) {
-    .chain-strip {
-      grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-    }
   }
 </style>

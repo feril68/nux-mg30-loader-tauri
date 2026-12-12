@@ -381,24 +381,48 @@ describe("JSON loader controller", () => {
     expect(controller.isModifiedFromBaseline).toBe(false);
   });
 
-  it("persists the draft only when the editor state changes", () => {
-    const controller = new JsonLoaderController();
+  it("coalesces draft writes and flushes the pending one on demand", () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new JsonLoaderController();
 
-    controller.persistDraft();
-    expect(mocks.saveEditorDraft).not.toHaveBeenCalled();
+      // Untouched editor: nothing to write.
+      controller.persistDraft();
+      vi.advanceTimersByTime(500);
+      expect(mocks.saveEditorDraft).not.toHaveBeenCalled();
 
-    controller.jsonText = '{"amp":{}}';
-    controller.persistDraft();
-    expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(1);
-    expect(mocks.saveEditorDraft).toHaveBeenCalledWith(
-      expect.objectContaining({ json: '{"amp":{}}' }),
-    );
+      // Several edits inside the window produce a single write.
+      controller.jsonText = '{"amp":{}}';
+      controller.persistDraft();
+      controller.jsonText = '{"amp":{"name":"x"}}';
+      controller.persistDraft();
+      expect(mocks.saveEditorDraft).not.toHaveBeenCalled();
 
-    controller.persistDraft();
-    expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(250);
+      expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(1);
+      expect(mocks.saveEditorDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ json: '{"amp":{"name":"x"}}' }),
+      );
 
-    presetLibrary.presetNameInput = "Renamed";
-    controller.persistDraft();
-    expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(2);
+      // Repeating the same state is a no-op.
+      controller.persistDraft();
+      vi.advanceTimersByTime(500);
+      expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(1);
+
+      // A rename followed by an explicit flush does not wait for the timer.
+      presetLibrary.presetNameInput = "Renamed";
+      controller.persistDraft();
+      controller.flushDraft();
+      expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(2);
+      expect(mocks.saveEditorDraft).toHaveBeenLastCalledWith(
+        expect.objectContaining({ presetName: "Renamed" }),
+      );
+
+      // Nothing pending: flushing again is harmless.
+      controller.flushDraft();
+      expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

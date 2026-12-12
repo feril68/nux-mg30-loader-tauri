@@ -3,14 +3,17 @@
   import { goto } from '$app/navigation'
   import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
   import { loadAdditionalInfo, loadGeneratedJsonOutput } from '$lib/ai/storage'
+  import { renderMarkdown } from '$lib/ai/renderMarkdown'
 
   let additionalInfo = $state('')
+  let renderedAdditionalInfo = $state('')
   let generatedJsonOutput = $state('')
   let isJsonOutputOpen = $state(false)
   let copyStatus = $state('')
 
   onMount(() => {
     additionalInfo = loadAdditionalInfo()
+    renderedAdditionalInfo = renderMarkdown(additionalInfo || 'No additionalInfo found.')
     generatedJsonOutput = loadGeneratedJsonOutput()
   })
 
@@ -33,7 +36,9 @@
   {#snippet content()}
     <div class="content-wrapper">
       <div class="content-label">ADDITIONAL INFO (MARKDOWN)</div>
-      <pre class="markdown-text">{additionalInfo || 'No additionalInfo found.'}</pre>
+      <article class="markdown-text" aria-label="AI additional information">
+        {@html renderedAdditionalInfo}
+      </article>
       <div class="json-section">
         <button type="button" class="json-header" onclick={() => (isJsonOutputOpen = !isJsonOutputOpen)}>
           <span class="json-title">JSON OUTPUT</span>
@@ -78,12 +83,75 @@
     border-radius: 8px;
     padding: 12px;
     margin: 0;
-    white-space: pre-wrap;
     word-break: break-word;
     flex: 1;
     overflow: auto;
     font-size: 13px;
     line-height: 1.45;
+  }
+  :global(.markdown-text > :first-child) {
+    margin-top: 0;
+  }
+  :global(.markdown-text > :last-child) {
+    margin-bottom: 0;
+  }
+  :global(.markdown-text h1),
+  :global(.markdown-text h2),
+  :global(.markdown-text h3),
+  :global(.markdown-text h4) {
+    color: #00ff9d;
+    line-height: 1.25;
+    margin: 0.9em 0 0.45em;
+  }
+  :global(.markdown-text h1) {
+    font-size: 1.25rem;
+  }
+  :global(.markdown-text h2) {
+    font-size: 1.1rem;
+  }
+  :global(.markdown-text h3) {
+    font-size: 1rem;
+  }
+  :global(.markdown-text p) {
+    margin: 0.55em 0;
+  }
+  :global(.markdown-text ul),
+  :global(.markdown-text ol) {
+    padding-left: 1.5rem;
+    margin: 0.5em 0;
+  }
+  :global(.markdown-text li + li) {
+    margin-top: 0.35em;
+  }
+  :global(.markdown-text strong) {
+    color: #f0f0f0;
+  }
+  :global(.markdown-text code) {
+    color: #00ff9d;
+    background: #121212;
+    border-radius: 3px;
+    padding: 1px 4px;
+    font-family: 'Fira Code', monospace;
+    font-size: 0.92em;
+  }
+  :global(.markdown-text pre) {
+    background: #121212;
+    border: 1px solid #333;
+    border-radius: 5px;
+    padding: 10px;
+    overflow: auto;
+  }
+  :global(.markdown-text pre code) {
+    padding: 0;
+  }
+  :global(.markdown-text blockquote) {
+    border-left: 3px solid #00ff9d;
+    color: #bdbdbd;
+    margin: 0.6em 0;
+    padding-left: 12px;
+  }
+  :global(.markdown-text a) {
+    color: #00ff9d;
   }
   .json-section {
     border: 1px solid #333;

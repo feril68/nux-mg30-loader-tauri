@@ -25,8 +25,8 @@ replace testing with the desktop app and a physical MG-30.
   device load; preview mode keeps edits local.
 - **AI Loader (`/ai-loader`)** — create or refine a tone using Gemini or Ollama,
   or copy a prompt for use with a web-based AI service.
-- **AI Additional Info (`/ai-info`)** — view reasoning and the last generated
-  JSON output.
+- **AI Additional Info (`/ai-info`)** — view rendered Markdown reasoning and
+  the last generated JSON output.
 
 ## Requirements
 

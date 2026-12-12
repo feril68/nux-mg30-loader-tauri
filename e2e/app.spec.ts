@@ -57,7 +57,8 @@ async function installTauriMock(page: Page): Promise<void> {
                   delay: {},
                   reverb: {},
                   ir: {},
-                  additionalInfo: "Generated E2E details",
+                  additionalInfo:
+                    "### Generated E2E details\\n- **Amp Model**: `agl`",
                 }),
               };
             default:
@@ -366,9 +367,13 @@ test("opens AI info after generating and loading a patch", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "MG-30 : AI ADDITIONAL INFO" }),
   ).toBeVisible();
-  await expect(page.locator(".markdown-text")).toContainText(
+  await expect(page.locator(".markdown-text h3")).toHaveText(
     "Generated E2E details",
   );
+  await expect(page.locator(".markdown-text li strong")).toHaveText(
+    "Amp Model",
+  );
+  await expect(page.locator(".markdown-text li code")).toHaveText("agl");
   await page.getByRole("button", { name: "JSON OUTPUT" }).click();
   await expect(page.locator(".json-text")).toContainText('"amp"');
 });

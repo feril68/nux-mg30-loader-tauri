@@ -67,7 +67,9 @@
             </button>
           </div>
         </div>
-        <pre class="diagnostics-body">{formatDiagnostics(entries)}</pre>
+        <pre class="diagnostics-body" data-testid="diagnostics-report">{formatDiagnostics(
+            entries,
+          )}</pre>
         {#if statusMessage}
           <p class="diagnostics-status">{statusMessage}</p>
         {/if}

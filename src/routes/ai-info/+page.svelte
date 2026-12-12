@@ -42,7 +42,11 @@
           <span class="doc-meta">Generated summary for the loaded patch</span>
         </div>
         {#if additionalInfo.trim()}
-          <article class="markdown-text" aria-label="AI additional information">
+          <article
+            class="markdown-text"
+            data-testid="patch-notes"
+            aria-label="AI additional information"
+          >
             <!-- The markdown is rendered through DOMPurify in renderMarkdown(). -->
             <!-- eslint-disable-next-line svelte/no-at-html-tags -->
             {@html renderedAdditionalInfo}
@@ -88,7 +92,8 @@
               </button>
               <span class="copy-status">{copyStatus || "\u00A0"}</span>
             </div>
-            <pre class="json-text">{generatedJsonOutput || "No JSON output found."}</pre>
+            <pre class="json-text" data-testid="json-output">{generatedJsonOutput ||
+                "No JSON output found."}</pre>
           </div>
         {/if}
       </section>

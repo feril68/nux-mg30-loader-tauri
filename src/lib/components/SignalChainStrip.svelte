@@ -36,11 +36,16 @@
     };
   }
 
+  // A drag that ends on another pill produces a trailing click; ignore it so the
+  // block does not also toggle open.
+  let ignoreClicksUntil = 0;
+
   function handlePillPointerDown(event: PointerEvent, block: EffectBlock) {
     if (event.button !== 0 || !parsedConfig) return;
     draggedBlock = block;
     dragOverBlock = null;
     isDraggingActive = false;
+    ignoreClicksUntil = 0;
     pointerStartX = event.clientX;
     pointerStartY = event.clientY;
 
@@ -71,11 +76,9 @@
       dragOverBlock = null;
       isDraggingActive = false;
 
-      if (!wasDrag) {
-        onSelectBlock(selectedBlock === block ? null : block);
-        return;
-      }
+      if (!wasDrag) return;
 
+      ignoreClicksUntil = performance.now() + 150;
       if (sourceBlock && targetBlock) {
         onReorder(sourceBlock, targetBlock);
       }
@@ -84,6 +87,22 @@
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
   }
+
+  // Selection is a click so that Enter/Space on a focused pill works too.
+  function handlePillClick(block: EffectBlock) {
+    if (performance.now() < ignoreClicksUntil) return;
+    onSelectBlock(selectedBlock === block ? null : block);
+  }
+
+  /** Left/right arrows move the focused block through the chain. */
+  function handlePillKeydown(event: KeyboardEvent, block: EffectBlock) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const index = chainBlocks.indexOf(block);
+    const target = chainBlocks[index + (event.key === "ArrowLeft" ? -1 : 1)];
+    if (!target) return;
+    event.preventDefault();
+    onReorder(block, target);
+  }
 </script>
 
 <div class="chain">
@@ -91,8 +110,8 @@
     <span class="eyebrow">Signal chain</span>
     <span class="chain-count num">{blockCount} BLOCKS</span>
   </div>
-  <div class="chain-strip" role="list" aria-label="Signal Chain Blocks">
-    {#each chainBlocks as block (block)}
+  <div class="chain-strip" role="group" aria-label="Signal chain">
+    {#each chainBlocks as block, index (block)}
       {@const info = getBlockSummary(block)}
       <button
         type="button"
@@ -103,8 +122,14 @@
         class:dragging={draggedBlock === block && isDraggingActive}
         class:drag-over={dragOverBlock === block && draggedBlock !== block}
         disabled={!parsedConfig}
+        aria-pressed={selectedBlock === block}
+        aria-label={`${BLOCK_LABELS[block]} ${info.swapped ? "SWP " : ""}${info.model}, ${
+          index + 1
+        } of ${chainBlocks.length}. Activate to edit, arrow keys move it in the chain.`}
         onpointerdown={(e) => handlePillPointerDown(e, block)}
-        title={`${BLOCK_LABELS[block]}: ${info.model} (Click to edit, drag to reorder)`}
+        onclick={() => handlePillClick(block)}
+        onkeydown={(e) => handlePillKeydown(e, block)}
+        title={`${BLOCK_LABELS[block]}: ${info.model} (Click to edit, drag or use arrows to reorder)`}
       >
         <span class="pill-top">
           <span class="pill-led" aria-hidden="true"></span>

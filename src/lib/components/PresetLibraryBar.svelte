@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import type { SavedPreset } from "$lib/mg30/presetLibrary";
 
   interface Props {
@@ -57,6 +58,8 @@
 
   let fileInputRef: HTMLInputElement | null = null;
   let dropdownRef: HTMLDivElement | null = null;
+  let triggerRef = $state<HTMLButtonElement | null>(null);
+  let menuRef = $state<HTMLDivElement | null>(null);
   let isPresetMenuOpen = $state(false);
   let selectedPresetName = $derived(
     savedPresets.find((preset) => preset.id === selectedPresetId)?.name ??
@@ -71,15 +74,13 @@
   function previewPreset(id: string) {
     selectPreset(id);
     onPreview();
-    isPresetMenuOpen = false;
-    clearPendingDelete();
+    closeMenu(true);
   }
 
   function loadPreset(id: string) {
     selectPreset(id);
     onLoad();
-    isPresetMenuOpen = false;
-    clearPendingDelete();
+    closeMenu(true);
   }
 
   // Deleting a saved patch is irreversible, so the first click only arms the
@@ -123,8 +124,62 @@
 
   function handleWindowKeydown(event: KeyboardEvent) {
     if (event.key === "Escape") {
-      isPresetMenuOpen = false;
-      clearPendingDelete();
+      closeMenu();
+    }
+  }
+
+  function closeMenu(restoreFocus = false) {
+    if (!isPresetMenuOpen) return;
+    isPresetMenuOpen = false;
+    clearPendingDelete();
+    if (restoreFocus) triggerRef?.focus();
+  }
+
+  function toggleMenu(openWithKeyboard: boolean) {
+    if (isPresetMenuOpen) {
+      closeMenu();
+      return;
+    }
+    isPresetMenuOpen = true;
+    clearPendingDelete();
+    if (openWithKeyboard) {
+      void tick().then(() => focusMenuItem(0));
+    }
+  }
+
+  function menuItems(): HTMLElement[] {
+    if (!menuRef) return [];
+    return Array.from(menuRef.querySelectorAll<HTMLElement>("button:not(:disabled)"));
+  }
+
+  function focusMenuItem(index: number) {
+    const items = menuItems();
+    if (items.length === 0) return;
+    const wrapped = ((index % items.length) + items.length) % items.length;
+    items[wrapped]?.focus();
+  }
+
+  // Disclosure with a short action list: Tab still works, arrows are a shortcut.
+  function handleMenuKeydown(event: KeyboardEvent) {
+    const items = menuItems();
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusMenuItem(current + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      focusMenuItem(current - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      focusMenuItem(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusMenuItem(items.length - 1);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
     }
   }
 
@@ -148,14 +203,15 @@
       <button
         type="button"
         class="preset-dropdown-trigger"
+        data-testid="preset-trigger"
+        bind:this={triggerRef}
         aria-expanded={isPresetMenuOpen}
-        aria-controls="preset-menu"
-        aria-label={`Choose preset. Current: ${selectedPresetName}`}
+        aria-controls={isPresetMenuOpen ? "preset-menu" : undefined}
+        aria-label={`PATCH. ${selectedPresetName}. ${
+          isPresetMenuOpen ? "Collapse" : "Expand"
+        } the preset list.`}
         disabled={disabledSelect}
-        onclick={() => {
-          isPresetMenuOpen = !isPresetMenuOpen;
-          clearPendingDelete();
-        }}
+        onclick={(event) => toggleMenu(event.detail === 0)}
       >
         <span class="trigger-label">PATCH</span>
         <span class="selected-preset" title={selectedPresetName}>{selectedPresetName}</span>
@@ -177,13 +233,21 @@
       </button>
 
       {#if isPresetMenuOpen}
-        <div class="preset-menu" id="preset-menu">
+        <div
+          class="preset-menu"
+          id="preset-menu"
+          data-testid="preset-menu"
+          bind:this={menuRef}
+          role="group"
+          aria-label="Patch list"
+        >
           <div class="preset-menu-heading">
             <span class="eyebrow">Patch library</span>
             <span class="menu-count num">{String(savedPresets.length).padStart(2, "0")}</span>
           </div>
           <div
             class="preset-menu-row"
+            data-testid="preset-row"
             class:selected={selectedPresetId === ""}
             data-preset-id="default"
           >
@@ -195,6 +259,7 @@
                 class="preset-action"
                 disabled={disableActions}
                 aria-label="Preview default preset"
+                onkeydown={handleMenuKeydown}
                 onclick={() => previewPreset("")}
               >
                 PREVIEW
@@ -204,6 +269,7 @@
                 class="preset-action primary"
                 disabled={disableActions || disableLoad}
                 aria-label="Load default preset"
+                onkeydown={handleMenuKeydown}
                 onclick={() => loadPreset("")}
               >
                 LOAD
@@ -213,6 +279,7 @@
           {#each savedPresets as preset, index (preset.id)}
             <div
               class="preset-menu-row"
+              data-testid="preset-row"
               class:selected={selectedPresetId === preset.id}
               data-preset-id={preset.id}
             >
@@ -224,6 +291,7 @@
                   class="preset-action"
                   disabled={disableActions}
                   aria-label={`Preview ${preset.name}`}
+                  onkeydown={handleMenuKeydown}
                   onclick={() => previewPreset(preset.id)}
                 >
                   PREVIEW
@@ -233,6 +301,7 @@
                   class="preset-action primary"
                   disabled={disableActions || disableLoad}
                   aria-label={`Load ${preset.name}`}
+                  onkeydown={handleMenuKeydown}
                   onclick={() => loadPreset(preset.id)}
                 >
                   LOAD
@@ -248,6 +317,7 @@
                   title={pendingDeleteId === preset.id
                     ? "Click again to delete this preset permanently"
                     : "Delete this preset"}
+                  onkeydown={handleMenuKeydown}
                   onclick={() => requestDelete(preset.id)}
                 >
                   {pendingDeleteId === preset.id ? "CONFIRM" : "DELETE"}
@@ -263,6 +333,7 @@
 
     <span
       class="live-state"
+      data-testid="live-state"
       class:enabled={isConnected && isLiveCCEnabled}
       class:action-needed={isConnected && !isLiveCCEnabled}
       title={!isConnected

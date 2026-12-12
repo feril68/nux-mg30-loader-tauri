@@ -102,15 +102,20 @@
               AI Loader
             </button>
           </nav>
-          <div class="status-badge" class:connected={mg30Store.isConnected} title={connectionLabel}>
+          <div
+            class="status-badge"
+            data-testid="device-status"
+            class:connected={mg30Store.isConnected}
+            title={connectionLabel}
+          >
             <span class="led" class:led--on={mg30Store.isConnected} aria-hidden="true"></span>
             <span class="status-text">{connectionLabel}</span>
           </div>
         </div>
       </header>
-      <div class="content-body">
+      <main class="content-body">
         {#if mg30Store.connection === "disconnected"}
-          <div class="device-banner" role="status">
+          <div class="device-banner" data-testid="offline-banner" role="status">
             <span class="led led--amber" aria-hidden="true"></span>
             <span class="device-banner-text">
               <strong>MG-30 not connected.</strong>
@@ -122,6 +127,7 @@
         {#if notice}
           <div
             class="status-notice"
+            data-testid="activity-notice"
             class:status-notice--success={notice.kind === "success"}
             class:status-notice--warning={notice.kind === "warning"}
             class:status-notice--error={notice.kind === "error"}
@@ -153,7 +159,7 @@
           </div>
         {/if}
         {@render content()}
-      </div>
+      </main>
       {#if footer}
         <footer>
           {@render footer()}

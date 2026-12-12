@@ -86,6 +86,17 @@ npm run test           # Vitest unit tests
 npm run test:e2e       # Playwright, mocked Tauri bridge
 ```
 
+The end-to-end suite also runs an axe accessibility scan of all three pages and
+a keyboard-only pass over the preset list, the block drawer and chain
+reordering. Two Playwright screenshot baselines (`e2e/visual.spec.ts`) guard the
+JSON loader and block drawer against style regressions; they are captured on
+Windows and skipped on other platforms because text rendering differs. Refresh
+them after an intentional visual change:
+
+```powershell
+npx playwright test e2e/visual.spec.ts --update-snapshots
+```
+
 `npm run format` rewrites files in place, and `npm run lint:fix` applies the
 automatic ESLint fixes. The Rust side has the same treatment:
 

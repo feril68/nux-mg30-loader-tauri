@@ -172,11 +172,12 @@
   {#snippet content()}
     <div class="form-container">
       <div class="top-controls">
-        <div class="mode-tabs" role="tablist">
+        <div class="mode-tabs" role="group" aria-label="Loader mode">
           <button
             type="button"
             class="mode-tab"
             class:active={mode === "create"}
+            aria-pressed={mode === "create"}
             onclick={() => (mode = "create")}
           >
             NEW TONE
@@ -185,6 +186,7 @@
             type="button"
             class="mode-tab"
             class:active={mode === "refine"}
+            aria-pressed={mode === "refine"}
             onclick={() => {
               mode = "refine";
               syncBaseConfig(false);

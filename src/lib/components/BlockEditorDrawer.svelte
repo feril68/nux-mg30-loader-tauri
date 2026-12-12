@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { MODEL_BASE_DICT, BLOCK_LABELS } from "$lib/mg30/constants";
   import type { EffectBlock, MG30FullConfig } from "$lib/mg30/types/mg30";
   import {
@@ -43,15 +44,47 @@
   let currentModel = $derived(getBlockModelName(block, blockCfg));
   let paramData = $derived(getActiveParamsForConfigBlock(config, block));
   let swapTarget = $derived(isSwappableBlock(block) ? getSwapTargetBlock(block) : null);
+
+  let panelRef: HTMLElement | null = null;
+
+  // Move focus into the panel so the dialog (and its label) is announced, and
+  // hand focus back to the block's pill when it closes.
+  onMount(() => {
+    panelRef?.focus();
+  });
+
+  function closeAndRestoreFocus() {
+    const pill = document.querySelector<HTMLElement>(`[data-chain-block="${block}"]`);
+    onClose();
+    pill?.focus();
+  }
+
+  function handlePanelKeydown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeAndRestoreFocus();
+    }
+  }
 </script>
 
-<section class="knob-drawer">
+<!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
+<!-- role="dialog" on a div is the pattern the ARIA practices use; the panel is
+     announced by its block label and moved into on open. -->
+<section
+  class="knob-drawer"
+  role="dialog"
+  aria-labelledby={`drawer-title-${block}`}
+  tabindex="-1"
+  bind:this={panelRef}
+  onkeydown={handlePanelKeydown}
+>
   <div class="drawer-header">
     <div class="drawer-title-group">
       <span class="drawer-flag" aria-hidden="true"></span>
-      <span class="drawer-block">{BLOCK_LABELS[block]}</span>
+      <span class="drawer-block" id={`drawer-title-${block}`}>{BLOCK_LABELS[block]}</span>
       <select
         class="drawer-model-select"
+        data-testid="block-model-select"
         aria-label="Block model"
         value={currentModel}
         onchange={(e) => onModelChange(block, (e.target as HTMLSelectElement).value)}
@@ -112,14 +145,19 @@
         ></span>
         {!isConnected ? "OFFLINE" : isLiveCCEnabled ? "LIVE CC" : "PREVIEW · LIVE CC OFF"}
       </span>
-      <button type="button" class="drawer-close" aria-label="Close block editor" onclick={onClose}>
+      <button
+        type="button"
+        class="drawer-close"
+        aria-label="Close block editor"
+        onclick={closeAndRestoreFocus}
+      >
         ✕
       </button>
     </div>
   </div>
 
   {#if paramData.params.length > 0}
-    <div class="sliders-grid">
+    <div class="sliders-grid" data-testid="block-sliders">
       {#each paramData.params as param (param.key)}
         {@const fillPct =
           param.max > param.min

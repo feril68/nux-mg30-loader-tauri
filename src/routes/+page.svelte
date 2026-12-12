@@ -91,6 +91,7 @@
           {#if ctrl.isModifiedFromBaseline}
             <span
               class="dirty-flag"
+              data-testid="unsaved-flag"
               title="This patch differs from the preset baseline it was loaded from"
             >
               UNSAVED
@@ -112,6 +113,7 @@
         bind:value={ctrl.jsonText}
         spellcheck="false"
         class="json-area"
+        data-testid="patch-json"
         onpaste={(e) => ctrl.handlePaste(e)}
         onblur={() => {
           ctrl.tryFormatEditorJson();
@@ -122,6 +124,7 @@
       <div class="editor-meta">
         <div
           class="editor-warning"
+          data-testid="editor-warning"
           class:is-visible={!!ctrl.warningState.message}
           class:is-error={ctrl.warningState.level === "error"}
           class:is-warning={ctrl.warningState.level === "warning"}

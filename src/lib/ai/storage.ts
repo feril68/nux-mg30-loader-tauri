@@ -155,6 +155,14 @@ export async function saveAISettings(settings: AISettings): Promise<AISettingsSa
         account: GEMINI_KEY_ACCOUNT,
         value: normalised.geminiApiKey,
       });
+
+      // Read it back before trusting the store: a keychain that accepts writes
+      // and silently drops them would otherwise cost the user their key at the
+      // next launch, which is exactly what a mock store does.
+      const kept = await invoke<string | null>("secret_get", { account: GEMINI_KEY_ACCOUNT });
+      if (kept !== normalised.geminiApiKey) {
+        throw new Error("the keychain did not keep the key");
+      }
     } else {
       await invoke("secret_delete", { account: GEMINI_KEY_ACCOUNT }).catch(() => undefined);
     }

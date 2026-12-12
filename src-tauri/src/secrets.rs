@@ -116,4 +116,22 @@ mod tests {
             assert!(error.contains("Unknown credential"), "{error}");
         }
     }
+
+    /// `keyring` silently substitutes an in-memory mock store when no platform
+    /// store feature is enabled, and that mock accepts writes then loses them on
+    /// exit. A silent no-op keychain is worse than none, so fail loudly instead.
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn a_persistent_credential_store_is_compiled_in() {
+        use keyring::credential::CredentialPersistence;
+
+        let persistence = keyring::default::default_credential_builder().persistence();
+        let persists_until_deleted = matches!(persistence, CredentialPersistence::UntilDelete);
+
+        assert!(
+            persists_until_deleted,
+            "the system keychain is not compiled in, so keys would be lost on exit; \
+             enable the windows-native (or apple-native) feature on the keyring dependency"
+        );
+    }
 }

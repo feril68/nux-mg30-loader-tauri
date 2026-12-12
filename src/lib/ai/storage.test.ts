@@ -142,6 +142,28 @@ describe("AI settings storage", () => {
     expect(localStorage.getItem(SETTINGS_KEY)).toContain("new-key");
   });
 
+  it("keeps the key in local storage when the keychain silently drops it", async () => {
+    // A store that accepts writes but does not keep them (keyring's mock store
+    // does exactly this) must not be trusted with the only copy of the key.
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "secret_get") return null;
+      return undefined;
+    });
+
+    const saved = await saveAISettings({
+      provider: "gemini",
+      geminiApiKey: "dropped-key",
+      geminiModel: "gemini-2.5-flash",
+      ollamaModel: "mg30-ai",
+    });
+
+    expect(saved.warning).toContain("did not keep the key");
+    expect(localStorage.getItem(SETTINGS_KEY)).toContain("dropped-key");
+
+    const loaded = await loadAISettings();
+    expect(loaded.settings.geminiApiKey).toBe("dropped-key");
+  });
+
   it("removes the stored key when it is cleared", async () => {
     const keyring = createKeyring();
     await saveAISettings({

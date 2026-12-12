@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   store: {
     activePresetName: "Current",
     isConnected: false,
+    liveCCEnabled: false,
     status: "",
     setActivePreset: vi.fn(),
     loadPresetToDevice: vi.fn(),
@@ -38,6 +39,7 @@ describe("JSON preset controller", () => {
   beforeEach(() => {
     mocks.store.activePresetName = "Current";
     mocks.store.isConnected = false;
+    mocks.store.liveCCEnabled = false;
     mocks.store.status = "";
     mocks.store.setActivePreset.mockClear();
     mocks.store.loadPresetToDevice.mockReset();
@@ -65,42 +67,62 @@ describe("JSON preset controller", () => {
     expect(controller.savedPresets).toEqual([savedPreset]);
   });
 
-  it("selects presets and reports when the device is offline", async () => {
+  it("selects a preset without previewing or loading it automatically", () => {
+    const controller = new JsonPresetController();
+    controller.mount();
+
+    controller.selectPreset(savedPreset.id);
+
+    expect(controller.presetNameInput).toBe("Current");
+    expect(controller.selectedPresetId).toBe(savedPreset.id);
+    expect(mocks.store.setActivePreset).not.toHaveBeenCalled();
+    expect(mocks.store.loadPresetToDevice).not.toHaveBeenCalled();
+  });
+
+  it("previews the selected preset without enabling live CC", () => {
     const controller = new JsonPresetController();
     controller.mount();
     const setBaseline = vi.fn();
 
-    await controller.selectPreset(savedPreset.id, setBaseline);
+    controller.selectPreset(savedPreset.id);
+    controller.previewSelectedPreset(setBaseline);
 
-    expect(controller.presetNameInput).toBe("Saved preset");
     expect(setBaseline).toHaveBeenCalledWith(
-      JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
+      JSON.stringify(savedPreset.config, null, 4),
     );
     expect(mocks.store.setActivePreset).toHaveBeenCalledWith(
-      DEFAULT_MG30_CONFIG,
-      "Saved preset",
+      savedPreset.config,
+      savedPreset.name,
     );
-    expect(mocks.store.status).toContain("Connect MG-30");
+    expect(mocks.store.liveCCEnabled).toBe(false);
+    expect(mocks.store.loadPresetToDevice).not.toHaveBeenCalled();
+    expect(mocks.store.status).toContain("Previewing");
   });
 
-  it("loads a selected preset when connected and selects the default for an empty id", async () => {
+  it("only loads the selected preset after an explicit load action", async () => {
     const controller = new JsonPresetController();
     controller.mount();
     const setBaseline = vi.fn();
     mocks.store.isConnected = true;
+    controller.selectPreset(savedPreset.id);
 
-    await controller.selectPreset(savedPreset.id, setBaseline);
+    await controller.loadSelectedPreset(setBaseline);
+
+    expect(setBaseline).toHaveBeenCalledWith(
+      JSON.stringify(savedPreset.config, null, 4),
+    );
     expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(
       savedPreset.config,
       savedPreset.name,
       { completionDelayMs: 1500 },
     );
 
-    await controller.selectPreset("", setBaseline);
-    expect(controller.presetNameInput).toBe("starlift-clean");
+    controller.selectPreset("");
+    expect(controller.presetNameInput).toBe("Saved preset");
+    expect(controller.selectedPresetId).toBe("");
   });
 
-  it("saves valid configs, selects the saved entry, and rejects invalid input", () => {
+  it("saves valid configs without changing the active preset selection", () => {
     const controller = new JsonPresetController();
     mocks.savePresetToLibrary.mockReturnValue([
       { ...savedPreset, name: "My patch" },
@@ -114,7 +136,7 @@ describe("JSON preset controller", () => {
       "My patch",
       DEFAULT_MG30_CONFIG,
     );
-    expect(controller.selectedPresetId).toBe("saved-1");
+    expect(controller.selectedPresetId).toBe("");
     expect(setBaseline).toHaveBeenCalledWith(
       JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
     );
@@ -150,7 +172,7 @@ describe("JSON preset controller", () => {
     expect(setBaseline).toHaveBeenCalledWith(
       JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
     );
-    expect(mocks.store.status).toBe('✅ Imported "Imported"');
+    expect(mocks.store.status).toBe('✅ Imported "Imported" for preview');
 
     mocks.parseImportedPresetFile.mockRejectedValueOnce(
       new Error("invalid file"),

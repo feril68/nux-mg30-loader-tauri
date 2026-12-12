@@ -22,6 +22,7 @@ describe("BlockEditorDrawer", () => {
     const onModelChange = vi.fn();
     const onSwapToggle = vi.fn();
     const onSliderInput = vi.fn();
+    const onSliderCommit = vi.fn();
     const config: MG30FullConfig = {
       compressor: {
         name: "kComp",
@@ -35,11 +36,13 @@ describe("BlockEditorDrawer", () => {
         block: "compressor",
         config,
         isConnected: true,
+        isLiveCCEnabled: true,
         onClose: vi.fn(),
         onModelChange,
         onSwapToggle,
         onIrMicChange: vi.fn(),
         onSliderInput,
+        onSliderCommit,
       },
     });
     cleanup = () => unmount(component);
@@ -66,6 +69,8 @@ describe("BlockEditorDrawer", () => {
     firstSlider.value = "73";
     firstSlider.dispatchEvent(new Event("input", { bubbles: true }));
     expect(onSliderInput).toHaveBeenCalledWith("compressor", "sustain", 73);
+    firstSlider.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(onSliderCommit).toHaveBeenCalledOnce();
   });
 
   it("shows IR mic controls for mic-enabled cabinets and reports offline state", () => {
@@ -85,11 +90,13 @@ describe("BlockEditorDrawer", () => {
           },
         },
         isConnected: false,
+        isLiveCCEnabled: false,
         onClose: vi.fn(),
         onModelChange: vi.fn(),
         onSwapToggle: vi.fn(),
         onIrMicChange,
         onSliderInput: vi.fn(),
+        onSliderCommit: vi.fn(),
       },
     });
     cleanup = () => unmount(component);
@@ -116,11 +123,13 @@ describe("BlockEditorDrawer", () => {
         block: "amp",
         config: { amp: {} },
         isConnected: false,
+        isLiveCCEnabled: false,
         onClose: vi.fn(),
         onModelChange: vi.fn(),
         onSwapToggle: vi.fn(),
         onIrMicChange: vi.fn(),
         onSliderInput: vi.fn(),
+        onSliderCommit: vi.fn(),
       },
     });
     cleanup = () => unmount(component);

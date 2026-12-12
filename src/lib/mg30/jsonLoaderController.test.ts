@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
     activePresetName: "Current",
     appState: "ready",
     isConnected: true,
+    liveCCEnabled: true,
     isResettingBypass: false,
     status: "",
     setActivePreset: vi.fn(),
@@ -33,11 +34,13 @@ describe("JSON loader controller", () => {
     mocks.store.activePresetName = "Current";
     mocks.store.appState = "ready";
     mocks.store.isConnected = true;
+    mocks.store.liveCCEnabled = true;
     mocks.store.status = "";
     mocks.store.setActivePreset.mockClear();
     mocks.store.setBlockModel.mockClear();
     mocks.store.setBlockParam.mockClear();
     mocks.store.loadPresetToDevice.mockClear();
+    mocks.store.loadPresetToDevice.mockResolvedValue(true);
     mocks.loadGeneratedJsonOutput.mockReturnValue("");
     mocks.saveAdditionalInfo.mockClear();
     mocks.saveGeneratedJsonOutput.mockClear();
@@ -75,7 +78,7 @@ describe("JSON loader controller", () => {
     expect(controller.isModifiedFromBaseline).toBe(false);
   });
 
-  it("supports editor shortcuts for undo, redo, formatting, and baseline reset", () => {
+  it("supports editor shortcuts for undo, redo, formatting, and baseline reset", async () => {
     const controller = new JsonLoaderController();
     const originalJson = controller.jsonText;
     const nextJson = JSON.stringify({ ...DEFAULT_MG30_CONFIG, presetName: "Edit" });
@@ -116,9 +119,14 @@ describe("JSON loader controller", () => {
     expect(JSON.parse(controller.jsonText)).toEqual(DEFAULT_MG30_CONFIG);
     expect(controller.jsonText).not.toBe(compactJson);
 
-    controller.resetToPresetBaseline();
+    await controller.resetToPresetBaseline();
     expect(JSON.parse(controller.jsonText)).toEqual(DEFAULT_MG30_CONFIG);
-    expect(mocks.store.status).toContain("Reset");
+    expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(
+      DEFAULT_MG30_CONFIG,
+      "Current",
+      { completionDelayMs: 0 },
+    );
+    expect(mocks.store.status).toContain("Reloaded");
   });
 
   it("updates JSON and sends the matching live parameter change", () => {
@@ -135,6 +143,34 @@ describe("JSON loader controller", () => {
       "amp",
     );
     expect(controller.canUndo).toBe(true);
+  });
+
+  it("coalesces slider input into one undo step while updating JSON immediately", () => {
+    const controller = new JsonLoaderController();
+    const originalValue =
+      controller.warningState.parsedConfig?.amp?.parameter?.bass;
+
+    controller.changeBlockParam("amp", "bass", 55, false);
+    controller.changeBlockParam("amp", "bass", 60, false);
+    controller.changeBlockParam("amp", "bass", 65, false);
+
+    expect(controller.warningState.parsedConfig?.amp?.parameter?.bass).toBe(65);
+    expect(controller.canUndo).toBe(false);
+    expect(mocks.store.setBlockParam).toHaveBeenLastCalledWith(
+      "amp",
+      "starlift",
+      "bass",
+      65,
+      "amp",
+    );
+
+    controller.commitSliderHistory();
+    expect(controller.canUndo).toBe(true);
+    controller.undo();
+    expect(controller.warningState.parsedConfig?.amp?.parameter?.bass).toBe(
+      originalValue,
+    );
+    expect(mocks.store.liveCCEnabled).toBe(false);
   });
 
   it("saves extracted notes and reports paste status", () => {
@@ -249,6 +285,33 @@ describe("JSON loader controller", () => {
     expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(
       DEFAULT_MG30_CONFIG,
       "My patch",
+      { completionDelayMs: 1500 },
+    );
+  });
+
+  it("previews a selected preset without enabling live CC and can explicitly load it", async () => {
+    const controller = new JsonLoaderController();
+    controller.presets.savedPresets = [
+      {
+        id: "saved-1",
+        name: "Saved preset",
+        config: DEFAULT_MG30_CONFIG,
+        updatedAt: 1,
+      },
+    ];
+    controller.presets.selectedPresetId = "saved-1";
+
+    controller.previewSelectedPreset();
+
+    expect(mocks.store.liveCCEnabled).toBe(false);
+    expect(mocks.store.loadPresetToDevice).not.toHaveBeenCalled();
+    expect(controller.warningState.parsedConfig).toEqual(DEFAULT_MG30_CONFIG);
+
+    await controller.loadSelectedPreset();
+
+    expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(
+      DEFAULT_MG30_CONFIG,
+      "Saved preset",
       { completionDelayMs: 1500 },
     );
   });

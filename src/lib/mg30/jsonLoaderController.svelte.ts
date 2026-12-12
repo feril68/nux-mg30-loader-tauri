@@ -82,6 +82,7 @@ export class JsonLoaderController {
 
   set jsonText(value: string) {
     this.history.value = value;
+    mg30Store.liveCCEnabled = false;
   }
 
   isModifiedFromBaseline = $derived(this.history.isModifiedFromBaseline);
@@ -133,17 +134,36 @@ export class JsonLoaderController {
   }
 
   undo() {
+    const previous = this.jsonText;
     this.history.undo();
+    if (this.jsonText !== previous) mg30Store.liveCCEnabled = false;
   }
 
   redo() {
+    const previous = this.jsonText;
     this.history.redo();
+    if (this.jsonText !== previous) mg30Store.liveCCEnabled = false;
   }
 
-  resetToPresetBaseline() {
+  async resetToPresetBaseline() {
     this.history.resetToBaseline();
     const label = this.presets.presetNameInput.trim() || "current preset";
-    mg30Store.status = `↺ Reset "${label}" to its saved state`;
+    const config = parseCleanMG30Config(this.history.baseline);
+    if (!config) {
+      mg30Store.liveCCEnabled = false;
+      mg30Store.status = `↺ Reset "${label}" in the editor`;
+      return;
+    }
+    if (!mg30Store.isConnected) {
+      mg30Store.liveCCEnabled = false;
+      mg30Store.status = `↺ Reset "${label}" in the editor. Connect MG-30 to reload it.`;
+      return;
+    }
+
+    const loaded = await mg30Store.loadPresetToDevice(config, label, {
+      completionDelayMs: 0,
+    });
+    if (loaded) mg30Store.status = `✅ Reloaded "${label}" to MG-30`;
   }
 
   tryFormatEditorJson() {
@@ -190,6 +210,7 @@ export class JsonLoaderController {
       }
       if (extracted.formattedJson) {
         this.presets.selectedPresetId = "";
+        mg30Store.liveCCEnabled = false;
         this.setNewPresetBaseline(extracted.formattedJson);
         saveGeneratedJsonOutput(extracted.formattedJson);
         if (extracted.notes) {
@@ -210,6 +231,7 @@ export class JsonLoaderController {
 
     if (result.kind === "formatted") {
       this.presets.selectedPresetId = "";
+      mg30Store.liveCCEnabled = false;
       this.setNewPresetBaseline(result.json);
       event.preventDefault();
       return;
@@ -299,7 +321,12 @@ export class JsonLoaderController {
     mg30Store.setBlockParam("ir", cabModel, field, value, "ir");
   }
 
-  changeBlockParam(block: EffectBlock, paramKey: string, rawValue: number) {
+  changeBlockParam(
+    block: EffectBlock,
+    paramKey: string,
+    rawValue: number,
+    recordHistory = true,
+  ) {
     if (!this.warningState.parsedConfig) return;
     const currentBlockCfg = this.warningState.parsedConfig[block];
     const sourceBlock = getModelSourceBlock(block, currentBlockCfg);
@@ -310,7 +337,11 @@ export class JsonLoaderController {
       rawValue,
     );
     if (!nextConfig) return;
-    this.commitConfigUpdate(nextConfig);
+    if (recordHistory) {
+      this.commitConfigUpdate(nextConfig);
+    } else {
+      this.history.value = JSON.stringify(nextConfig, null, 4);
+    }
 
     if (block === "ir") {
       const cabModel = getBlockModelName("ir", currentBlockCfg);
@@ -332,21 +363,37 @@ export class JsonLoaderController {
     }
   }
 
+  commitSliderHistory() {
+    this.history.commitManualTextareaSnapshot();
+  }
+
   async loadToDevice() {
     if (!this.canLoadToDevice || !this.warningState.parsedConfig) return;
-    await mg30Store.loadPresetToDevice(
-      this.warningState.parsedConfig,
+    const config = this.warningState.parsedConfig;
+    const loaded = await mg30Store.loadPresetToDevice(
+      config,
       this.presets.presetNameInput,
       {
         completionDelayMs: 1500,
       },
     );
+    if (loaded) this.setNewPresetBaseline(JSON.stringify(config, null, 4));
   }
 
   // --- Preset Library Actions ---
 
-  async selectPreset(presetId: string) {
-    await this.presets.selectPreset(presetId, (json) =>
+  selectPreset(presetId: string) {
+    this.presets.selectPreset(presetId);
+  }
+
+  previewSelectedPreset() {
+    this.presets.previewSelectedPreset((json) =>
+      this.setNewPresetBaseline(json),
+    );
+  }
+
+  async loadSelectedPreset() {
+    await this.presets.loadSelectedPreset((json) =>
       this.setNewPresetBaseline(json),
     );
   }
@@ -359,8 +406,8 @@ export class JsonLoaderController {
     );
   }
 
-  deleteSelectedPreset() {
-    this.presets.deleteSelectedPreset();
+  deleteSelectedPreset(presetId = this.presets.selectedPresetId) {
+    this.presets.deletePreset(presetId);
   }
 
   async exportJson() {

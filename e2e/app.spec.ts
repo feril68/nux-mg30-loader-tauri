@@ -119,7 +119,11 @@ test("edits a block model and validates JSON in the device editor", async ({
   await expect(page.locator(".editor-warning")).toContainText(
     "Invalid JSON format",
   );
-  await expect(page.getByRole("button", { name: "LOAD TO DEVICE" })).toBeDisabled();
+  await expect(
+    page.getByRole("contentinfo").getByRole("button", {
+      name: "LOAD TO DEVICE",
+    }),
+  ).toBeDisabled();
 });
 
 test("loads a valid editor configuration through the mocked MIDI bridge", async ({
@@ -155,7 +159,10 @@ test("loads a valid editor configuration through the mocked MIDI bridge", async 
     ir: {},
   };
   await page.locator(".json-area").fill(JSON.stringify(minimalConfig));
-  await page.getByRole("button", { name: "LOAD TO DEVICE" }).click();
+  await page
+    .getByRole("contentinfo")
+    .getByRole("button", { name: "LOAD TO DEVICE" })
+    .click();
 
   await expect
     .poll(async () =>
@@ -165,6 +172,137 @@ test("loads a valid editor configuration through the mocked MIDI bridge", async 
   await expect(page.locator(".status-badge")).toContainText("MG-30 Connected", {
     timeout: 15_000,
   });
+});
+
+test("previews presets without live CC, then loads and groups slider undo", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
+  ).toBeVisible();
+  await expect(page.locator(".status-badge")).toContainText("MG-30 Connected");
+
+  const testConfig = {
+    reorderMode: "fast",
+    chainOrder: [
+      "noiseGate",
+      "compressor",
+      "efx",
+      "amp",
+      "ir",
+      "eq",
+      "mod",
+      "delay",
+      "reverb",
+    ],
+    wah: {},
+    compressor: {},
+    efx: {},
+    amp: {
+      name: "starlift",
+      parameter: {
+        bass: 50,
+        middle: 65,
+        mFreq: 65,
+        treble: 72,
+        contour: 35,
+        volume: 75,
+        level: 65,
+      },
+    },
+    eq: {},
+    noiseGate: {},
+    mod: {},
+    delay: {},
+    reverb: {},
+    ir: {},
+  };
+  await page.locator(".json-area").fill(JSON.stringify(testConfig));
+  await page.getByPlaceholder("Preset name...").fill("Preview test");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await page.locator(".preset-dropdown-trigger").click();
+  const presetRow = page
+    .locator(".preset-menu-row")
+    .filter({ hasText: "Preview test" });
+  await expect(presetRow).toBeVisible();
+  await presetRow.click();
+  await expect(page.locator(".preset-dropdown-trigger")).toContainText(
+    "Default preset",
+  );
+  await presetRow.getByRole("button", { name: "Preview Preview test" }).click();
+  await expect(page.locator(".preset-dropdown-trigger")).toContainText(
+    "Preview test",
+  );
+  await expect(page.locator(".live-state")).toContainText("PREVIEW");
+
+  await page.locator('[data-chain-block="amp"]').click();
+  const slider = page.locator('.sliders-grid input[type="range"]').first();
+  const originalBass = Number(await slider.inputValue());
+  const initialMidiSendCount = (await getTauriCalls(page)).filter(
+    (call) => call.command === "midi_send",
+  ).length;
+
+  for (const value of [originalBass + 2, originalBass + 5, originalBass + 10]) {
+    await slider.evaluate((element, nextValue) => {
+      const input = element as HTMLInputElement;
+      input.value = String(nextValue);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+  }
+  await slider.dispatchEvent("change");
+
+  const editor = page.locator(".json-area");
+  const readBass = async () =>
+    Number(
+      JSON.parse(await editor.inputValue()).amp.parameter.bass,
+    );
+  await expect.poll(readBass).toBe(originalBass + 10);
+  expect(
+    (await getTauriCalls(page)).filter((call) => call.command === "midi_send"),
+  ).toHaveLength(initialMidiSendCount);
+
+  await page.getByRole("button", { name: "UNDO" }).click();
+  await expect.poll(readBass).toBe(originalBass);
+
+  await page.locator(".preset-dropdown-trigger").click();
+  await page
+    .locator(".preset-menu-row")
+    .filter({ hasText: "Preview test" })
+    .getByRole("button", { name: "Load Preview test" })
+    .click();
+  await expect(page.locator(".live-state")).toContainText("LIVE CC ENABLED", {
+    timeout: 20_000,
+  });
+  const loadedMidiSendCount = (await getTauriCalls(page)).filter(
+    (call) => call.command === "midi_send",
+  ).length;
+
+  await slider.evaluate((element, nextValue) => {
+    const input = element as HTMLInputElement;
+    input.value = String(nextValue);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, originalBass + 1);
+  await expect
+    .poll(async () =>
+      (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
+        .length,
+    )
+    .toBeGreaterThan(loadedMidiSendCount);
+
+  const beforeResetSendCount = (await getTauriCalls(page)).filter(
+    (call) => call.command === "midi_send",
+  ).length;
+  await page.getByRole("button", { name: "RESET", exact: true }).click();
+  await expect(page.locator(".status-badge")).toContainText(
+    'Reloaded "Preview test" to MG-30',
+    { timeout: 20_000 },
+  );
+  expect(
+    (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
+      .length,
+  ).toBeGreaterThan(beforeResetSendCount);
+  await expect.poll(readBass).toBe(originalBass);
 });
 
 test("navigates to AI Loader and copies a web-chat prompt", async ({ page }) => {

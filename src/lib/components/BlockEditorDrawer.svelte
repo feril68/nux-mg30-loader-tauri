@@ -13,22 +13,26 @@
     block: EffectBlock
     config: MG30FullConfig
     isConnected: boolean
+    isLiveCCEnabled: boolean
     onClose: () => void
     onModelChange: (block: EffectBlock, newModel: string) => void
     onSwapToggle: (block: EffectBlock, nextSwap: boolean) => void
     onIrMicChange: (field: 'irMicType' | 'irMicPosition', value: string) => void
     onSliderInput: (block: EffectBlock, paramKey: string, rawValue: number) => void
+    onSliderCommit: () => void
   }
 
   let {
     block,
     config,
     isConnected,
+    isLiveCCEnabled,
     onClose,
     onModelChange,
     onSwapToggle,
     onIrMicChange,
-    onSliderInput
+    onSliderInput,
+    onSliderCommit
   }: Props = $props()
 
   const IR_MIC_TYPES = Object.keys(MODEL_BASE_DICT.ir.irMicType)
@@ -95,8 +99,8 @@
         </select>
       {/if}
 
-      <span class="live-badge" class:online={isConnected}>
-        {isConnected ? '● LIVE CC' : '○ OFFLINE'}
+      <span class="live-badge" class:online={isConnected && isLiveCCEnabled}>
+        {!isConnected ? '○ OFFLINE' : isLiveCCEnabled ? '● LIVE CC' : '◌ PREVIEW · LIVE CC OFF'}
       </span>
     </div>
 
@@ -119,6 +123,7 @@
             value={param.value}
             oninput={(e) =>
               onSliderInput(block, param.key, Number((e.target as HTMLInputElement).value))}
+            onchange={onSliderCommit}
           />
         </label>
       {/each}

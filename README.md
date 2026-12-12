@@ -12,13 +12,17 @@ replace testing with the desktop app and a physical MG-30.
 ## Features
 
 - **JSON Loader (`/`)** — edit and validate MG-30 preset JSON, format pasted
-  configs, undo/redo edits, and reset to the current preset baseline.
+  configs, undo/redo edits, and reset the editor and device to the current
+  preset baseline. Slider values update immediately while each drag creates one
+  undo step.
 - **Signal chain editor** — choose block models, edit parameters, enable
   supported effect swaps, configure IR microphones, and reorder the chain.
-- **Preset library** — save presets locally, select or delete saved presets,
+- **Preset library** — save presets locally, preview a selected preset without
+  sending live CC, explicitly load presets to the device, delete saved presets,
   and import or export JSON files.
 - **Device loading** — send model, parameter, bypass, swap, and chain-order
-  commands to a connected MG-30.
+  commands to a connected MG-30. Live CC is enabled only after a successful
+  device load; preview mode keeps edits local.
 - **AI Loader (`/ai-loader`)** — create or refine a tone using Gemini or Ollama,
   or copy a prompt for use with a web-based AI service.
 - **AI Additional Info (`/ai-info`)** — view reasoning and the last generated
@@ -76,7 +80,8 @@ npm run tauri -- build
 2. Launch the app with `npm run tauri -- dev` or open the packaged application.
 3. The app periodically searches for a MIDI output whose name contains
    `MG-30` (case-insensitive) and connects when it finds one.
-4. Edit or select a preset, then choose **LOAD TO DEVICE**.
+4. Select a saved preset and choose **PREVIEW** to inspect it without changing
+   the device, or choose **LOAD PRESET** to load it and enable live CC.
 
 The application sends MIDI control-change and SysEx messages. Browser tests
 mock these messages; a final device smoke test is still needed to verify the

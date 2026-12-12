@@ -67,6 +67,9 @@ export function createJsonHistory(initialJson: string) {
     get value() {
       return jsonText;
     },
+    get baseline() {
+      return baselineJson;
+    },
     set value(next: string) {
       jsonText = next;
     },

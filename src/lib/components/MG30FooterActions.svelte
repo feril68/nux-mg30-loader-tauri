@@ -10,7 +10,7 @@
 
   let {
     loadLabel,
-    resetLabel = 'RESET PRESET',
+    resetLabel = 'RESET BYPASS',
     disableReset = false,
     disableLoad = false,
     onReset,

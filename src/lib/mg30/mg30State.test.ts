@@ -46,6 +46,7 @@ describe("MG-30 application state", () => {
     mg30Store.appState = "initializing";
     mg30Store.status = "";
     mg30Store.isConnected = false;
+    mg30Store.liveCCEnabled = false;
     mg30Store.isResettingBypass = false;
     mg30Store.activeConfig = null;
     mg30Store.activePresetName = "starlift-clean";
@@ -91,6 +92,35 @@ describe("MG-30 application state", () => {
     expect(mocks.controller.loadConfig).not.toHaveBeenCalled();
   });
 
+  it("sends live control changes only after a successful device load", async () => {
+    mg30Store.isConnected = true;
+    mg30Store.setBlockModel("amp", "starlift");
+    mg30Store.setBlockParam("amp", "starlift", "bass", 60);
+    expect(mocks.controller.setBlockModel).not.toHaveBeenCalled();
+    expect(mocks.controller.setParam).not.toHaveBeenCalled();
+
+    await mg30Store.loadPresetToDevice(DEFAULT_MG30_CONFIG, "Loaded", {
+      postResetDelayMs: 0,
+      completionDelayMs: 0,
+    });
+    expect(mg30Store.liveCCEnabled).toBe(true);
+
+    mg30Store.setBlockModel("amp", "starlift");
+    mg30Store.setBlockParam("amp", "starlift", "bass", 60);
+    expect(mocks.controller.setBlockModel).toHaveBeenCalledWith(
+      "amp",
+      "starlift",
+      "amp",
+    );
+    expect(mocks.controller.setParam).toHaveBeenCalledWith(
+      "amp",
+      "starlift",
+      "bass",
+      60,
+      "amp",
+    );
+  });
+
   it("resets bypass, loads a connected preset, and restores ready state", async () => {
     mg30Store.isConnected = true;
 
@@ -108,10 +138,12 @@ describe("MG-30 application state", () => {
     expect(mg30Store.activePresetName).toBe("Connected");
     expect(mg30Store.appState).toBe("ready");
     expect(mg30Store.isResettingBypass).toBe(false);
+    expect(mg30Store.liveCCEnabled).toBe(true);
   });
 
   it("reports device-load failures and always clears the bypass reset state", async () => {
     mg30Store.isConnected = true;
+    mg30Store.liveCCEnabled = true;
     mocks.controller.resetAllBlocksToBypass.mockRejectedValue(
       new Error("MIDI unavailable"),
     );
@@ -126,5 +158,6 @@ describe("MG-30 application state", () => {
     expect(mg30Store.appState).toBe("ready");
     expect(mg30Store.status).toContain("MIDI unavailable");
     expect(mg30Store.isResettingBypass).toBe(false);
+    expect(mg30Store.liveCCEnabled).toBe(false);
   });
 });

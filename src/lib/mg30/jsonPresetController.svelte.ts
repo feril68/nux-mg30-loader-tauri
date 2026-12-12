@@ -24,29 +24,47 @@ export class JsonPresetController {
     this.savedPresets = loadSavedPresets();
   }
 
-  async selectPreset(presetId: string, setBaseline: SetBaseline) {
-    let config: MG30FullConfig;
-    let name: string;
-    if (!presetId) {
-      config = DEFAULT_MG30_CONFIG;
-      name = DEFAULT_PRESET_NAME;
-    } else {
-      const found = this.savedPresets.find((preset) => preset.id === presetId);
-      if (!found) return;
-      config = found.config;
-      name = found.name;
+  private getSelectedPreset(): { config: MG30FullConfig; name: string } | null {
+    if (!this.selectedPresetId) {
+      return { config: DEFAULT_MG30_CONFIG, name: DEFAULT_PRESET_NAME };
     }
+    const preset = this.savedPresets.find(
+      (item) => item.id === this.selectedPresetId,
+    );
+    return preset ? { config: preset.config, name: preset.name } : null;
+  }
 
-    this.presetNameInput = name;
-    setBaseline(JSON.stringify(config, null, 4));
-    mg30Store.setActivePreset(config, name);
-    if (mg30Store.isConnected) {
-      await mg30Store.loadPresetToDevice(config, name, {
-        completionDelayMs: 1500,
-      });
-    } else {
-      mg30Store.status = `Loaded "${name}" into editor. Connect MG-30 to load to device.`;
+  selectPreset(presetId: string) {
+    this.selectedPresetId = presetId;
+  }
+
+  private prepareSelectedPreset(setBaseline: SetBaseline) {
+    const preset = this.getSelectedPreset();
+    if (!preset) return null;
+    this.presetNameInput = preset.name;
+    setBaseline(JSON.stringify(preset.config, null, 4));
+    mg30Store.setActivePreset(preset.config, preset.name);
+    return preset;
+  }
+
+  previewSelectedPreset(setBaseline: SetBaseline) {
+    const preset = this.prepareSelectedPreset(setBaseline);
+    if (!preset) return;
+    mg30Store.liveCCEnabled = false;
+    mg30Store.status = `Previewing "${preset.name}". Load to device to enable LIVE CC.`;
+  }
+
+  async loadSelectedPreset(setBaseline: SetBaseline) {
+    const preset = this.prepareSelectedPreset(setBaseline);
+    if (!preset) return;
+    if (!mg30Store.isConnected) {
+      mg30Store.liveCCEnabled = false;
+      mg30Store.status = `Previewing "${preset.name}". Connect MG-30 to load it.`;
+      return;
     }
+    await mg30Store.loadPresetToDevice(preset.config, preset.name, {
+      completionDelayMs: 1500,
+    });
   }
 
   saveCurrentPreset(
@@ -62,21 +80,21 @@ export class JsonPresetController {
     const trimmedName = this.presetNameInput.trim() || DEFAULT_PRESET_NAME;
     this.presetNameInput = trimmedName;
     this.savedPresets = savePresetToLibrary(trimmedName, config);
-    const saved = this.savedPresets.find(
-      (preset) => preset.name.toLowerCase() === trimmedName.toLowerCase(),
-    );
-    if (saved) this.selectedPresetId = saved.id;
 
     setBaseline(JSON.stringify(config, null, 4));
     mg30Store.setActivePreset(config, trimmedName);
     mg30Store.status = `✅ Saved "${trimmedName}"`;
   }
 
-  deleteSelectedPreset() {
-    if (!this.selectedPresetId) return;
-    this.savedPresets = deletePresetFromLibrary(this.selectedPresetId);
-    this.selectedPresetId = "";
+  deletePreset(presetId: string) {
+    if (!presetId) return;
+    this.savedPresets = deletePresetFromLibrary(presetId);
+    if (this.selectedPresetId === presetId) this.selectedPresetId = "";
     mg30Store.status = "🗑 Deleted preset from library";
+  }
+
+  deleteSelectedPreset() {
+    this.deletePreset(this.selectedPresetId);
   }
 
   async exportJson(config: MG30FullConfig | null, hasWarning: boolean) {
@@ -102,8 +120,9 @@ export class JsonPresetController {
       );
       if (imported) this.selectedPresetId = imported.id;
       setBaseline(JSON.stringify(config, null, 4));
+      mg30Store.liveCCEnabled = false;
       mg30Store.setActivePreset(config, name);
-      mg30Store.status = `✅ Imported "${name}"`;
+      mg30Store.status = `✅ Imported "${name}" for preview`;
     } catch (err) {
       mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`;
     }

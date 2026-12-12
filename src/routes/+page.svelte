@@ -26,6 +26,10 @@
       bind:selectedPresetId={ctrl.presets.selectedPresetId}
       bind:presetNameInput={ctrl.presets.presetNameInput}
       disabledSelect={mg30Store.appState === 'loading'}
+      disableActions={mg30Store.appState === 'loading'}
+      disableLoad={!mg30Store.isConnected}
+      isConnected={mg30Store.isConnected}
+      isLiveCCEnabled={mg30Store.liveCCEnabled}
       disableSave={!!ctrl.warningState.message}
       disableExport={!!ctrl.warningState.message}
       canUndo={ctrl.canUndo}
@@ -34,7 +38,9 @@
       onSelectPreset={(id) => ctrl.selectPreset(id)}
       onNameInput={(name) => (ctrl.presets.presetNameInput = name)}
       onSave={() => ctrl.saveCurrentPreset()}
-      onDelete={() => ctrl.deleteSelectedPreset()}
+      onDelete={(id) => ctrl.deleteSelectedPreset(id)}
+      onPreview={() => ctrl.previewSelectedPreset()}
+      onLoad={() => ctrl.loadSelectedPreset()}
       onImportFile={(file) => ctrl.importFile(file)}
       onExport={() => ctrl.exportJson()}
       onUndo={() => ctrl.undo()}
@@ -53,11 +59,13 @@
         block={ctrl.selectedBlock}
         config={ctrl.warningState.parsedConfig}
         isConnected={mg30Store.isConnected}
+        isLiveCCEnabled={mg30Store.liveCCEnabled}
         onClose={() => (ctrl.selectedBlock = null)}
         onModelChange={(block, model) => ctrl.changeBlockModel(block, model)}
         onSwapToggle={(block, nextSwap) => ctrl.toggleSwap(block, nextSwap)}
         onIrMicChange={(field, value) => ctrl.changeIrMic(field, value)}
-        onSliderInput={(block, key, val) => ctrl.changeBlockParam(block, key, val)}
+        onSliderInput={(block, key, val) => ctrl.changeBlockParam(block, key, val, false)}
+        onSliderCommit={() => ctrl.commitSliderHistory()}
       />
     {/if}
     <div class="editor-container">
@@ -87,6 +95,7 @@
   {#snippet footer()}
     <MG30FooterActions
       loadLabel="LOAD TO DEVICE"
+      resetLabel="RESET BYPASS"
       disableReset={!mg30Store.isConnected || mg30Store.isResettingBypass}
       disableLoad={!ctrl.canLoadToDevice}
       onReset={() => mg30Store.resetAllBypass()}

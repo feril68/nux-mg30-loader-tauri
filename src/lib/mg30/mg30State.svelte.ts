@@ -10,6 +10,7 @@ class MG30Store {
   appState = $state<AppState>("initializing");
   status = $state<string>(MG30_MESSAGES.searching);
   isConnected = $state<boolean>(false);
+  liveCCEnabled = $state<boolean>(false);
   isResettingBypass = $state<boolean>(false);
 
   activeConfig = $state<MG30FullConfig | null>(null);
@@ -41,6 +42,7 @@ class MG30Store {
             this.appState = "ready";
           }
         } else {
+          this.liveCCEnabled = false;
           this.status = MG30_MESSAGES.disconnected;
           if (this.appState !== "loading") {
             this.appState = "initializing";
@@ -54,6 +56,7 @@ class MG30Store {
         this.status = MG30_MESSAGES.connected;
         this.appState = "ready";
       } else {
+        this.liveCCEnabled = false;
         this.status = MG30_MESSAGES.disconnected;
         this.appState = "initializing";
       }
@@ -72,7 +75,7 @@ class MG30Store {
     modelName: string,
     modelSourceBlock: EffectBlock = block,
   ) {
-    if (!this.isConnected) return;
+    if (!this.isConnected || !this.liveCCEnabled) return;
     this.controller.setBlockModel(block, modelName, modelSourceBlock);
   }
 
@@ -83,7 +86,7 @@ class MG30Store {
     rawValue: number | string,
     modelSourceBlock: EffectBlock = block,
   ) {
-    if (!this.isConnected) return;
+    if (!this.isConnected || !this.liveCCEnabled) return;
     this.controller.setParam(block, model, param, rawValue, modelSourceBlock);
   }
 
@@ -107,13 +110,17 @@ class MG30Store {
       errorPrefix?: string;
     },
   ): Promise<boolean> {
-    if (!this.isConnected) return false;
+    if (!this.isConnected) {
+      this.liveCCEnabled = false;
+      return false;
+    }
 
     const postResetDelayMs = options?.postResetDelayMs ?? 600;
     const completionDelayMs = options?.completionDelayMs ?? 1200;
     const errorPrefix = options?.errorPrefix ?? MG30_MESSAGES.jsonLoadError;
 
     try {
+      this.liveCCEnabled = false;
       this.appState = "loading";
       const resetOk = await this.resetAllBypass();
 
@@ -131,9 +138,11 @@ class MG30Store {
 
       this.appState = "ready";
       this.status = MG30_MESSAGES.connected;
+      this.liveCCEnabled = true;
       return true;
     } catch (err) {
       this.appState = "ready";
+      this.liveCCEnabled = false;
       this.status = `${errorPrefix}: ${err instanceof Error ? err.message : String(err)}`;
       return false;
     }

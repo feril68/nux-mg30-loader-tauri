@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
     appState: "ready" as "ready" | "loading",
     isConnected: true,
     notify: vi.fn(),
+    beginOperation: vi.fn(),
+    endOperation: vi.fn(),
   },
   generateConfig: vi.fn(),
   refineConfig: vi.fn(),
@@ -60,6 +62,13 @@ describe("AI generation workflow", () => {
     mocks.store.appState = "ready";
     mocks.store.isConnected = true;
     mocks.store.notify.mockClear();
+    mocks.store.beginOperation.mockReset();
+    mocks.store.endOperation.mockReset();
+    mocks.store.beginOperation.mockReturnValue({
+      id: 1,
+      label: "Generating a patch",
+      cancelled: false,
+    });
     mocks.generateConfig.mockReset();
     mocks.refineConfig.mockReset();
     mocks.persistGeneratedPatch.mockReset();
@@ -166,5 +175,34 @@ describe("AI generation workflow", () => {
       "error",
       expect.stringContaining("provider unavailable"),
     );
+    expect(mocks.store.endOperation).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a generated patch when the user cancels meanwhile", async () => {
+    const operation = { id: 1, label: "Generating a patch", cancelled: false };
+    mocks.store.beginOperation.mockReturnValue(operation);
+    mocks.generateConfig.mockImplementation(async () => {
+      // The user hits CANCEL while the provider is still thinking.
+      operation.cancelled = true;
+      return { config: DEFAULT_MG30_CONFIG, additionalInfo: "late notes" };
+    });
+
+    await expect(runAiGenerateAndLoadWorkflow(createParams())).resolves.toEqual({ ok: false });
+
+    expect(mocks.persistGeneratedPatch).not.toHaveBeenCalled();
+    expect(mocks.loadGeneratedPatch).not.toHaveBeenCalled();
+    expect(mocks.store.notify).not.toHaveBeenCalledWith("error", expect.stringContaining("Failed"));
+    expect(mocks.store.appState).toBe("ready");
+    expect(mocks.store.endOperation).toHaveBeenCalledOnce();
+  });
+
+  it("releases the busy state after a successful run", async () => {
+    mocks.loadGeneratedPatch.mockImplementation(async () => "loaded");
+
+    const result = await runAiGenerateAndLoadWorkflow(createParams());
+
+    expect(result.ok).toBe(true);
+    expect(mocks.store.appState).toBe("ready");
+    expect(mocks.store.endOperation).toHaveBeenCalledOnce();
   });
 });

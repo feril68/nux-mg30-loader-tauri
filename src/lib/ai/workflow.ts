@@ -111,6 +111,7 @@ export async function runAiGenerateAndLoadWorkflow(
   }
 
   mg30Store.appState = "loading";
+  const operation = mg30Store.beginOperation("Generating a patch");
 
   try {
     mg30Store.notify(
@@ -140,8 +141,15 @@ export async function runAiGenerateAndLoadWorkflow(
             settings,
           );
 
+    // The user may have cancelled while the provider was thinking: drop the
+    // result instead of saving and loading a patch they walked away from.
+    if (operation.cancelled) return { ok: false };
+
     const autoTitle = buildAutoTitle(mode, createInput, refineInput);
     const persisted = persistGeneratedPatch(autoTitle, generated);
+
+    if (operation.cancelled) return { ok: false };
+
     const loadResult = await loadGeneratedPatch(generated.config, autoTitle);
     if (loadResult === "failed") {
       return {
@@ -163,12 +171,19 @@ export async function runAiGenerateAndLoadWorkflow(
       resetRefinePrompt: mode === "refine",
     };
   } catch (err) {
-    console.error("AI Generate & Load Error:", err);
-    mg30Store.appState = "ready";
-    mg30Store.notify(
-      "error",
-      `${MG30_MESSAGES.aiLoadError}: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    if (!operation.cancelled) {
+      console.error("AI Generate & Load Error:", err);
+      mg30Store.notify(
+        "error",
+        `${MG30_MESSAGES.aiLoadError}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
     return { ok: false };
+  } finally {
+    // Whatever happened, the UI must never stay stuck in its busy state.
+    mg30Store.endOperation(operation);
+    if (mg30Store.appState === "loading") {
+      mg30Store.appState = "ready";
+    }
   }
 }

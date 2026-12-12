@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
-import { buildWebChatRefinePrompt, useOllama } from "$lib/ai/generator";
+import { AI_REQUEST_TIMEOUT_MS, buildWebChatRefinePrompt, useOllama } from "$lib/ai/generator";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
@@ -81,5 +81,34 @@ describe("AI prompt and provider adapter", () => {
     expect(prompt).toContain("CURRENT_PRESET_JSON:");
     expect(prompt).toContain('"name": "starlift"');
     expect(prompt).toContain("REFINEMENT_REQUEST: More chorus");
+  });
+
+  it("gives up on a provider that never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command === "get_chat_template") return "template";
+        return new Promise(() => {
+          /* never settles, like a stalled provider */
+        });
+      });
+
+      const pending = useOllama().generateConfig("Song", "", "Guitar", "", {
+        provider: "ollama",
+        geminiApiKey: "",
+        geminiModel: "",
+        ollamaModel: "local",
+      });
+      const assertion = expect(pending).rejects.toThrow(
+        `did not answer within ${Math.round(AI_REQUEST_TIMEOUT_MS / 1000)} seconds`,
+      );
+
+      // Let the prompt build and the provider call start, then run out the clock.
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(AI_REQUEST_TIMEOUT_MS);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

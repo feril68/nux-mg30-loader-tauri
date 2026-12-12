@@ -142,7 +142,16 @@
               aria-hidden="true"
             ></span>
             <span class="status-notice-text">{notice.text}</span>
-            {#if !isLoading}
+            {#if mg30Store.activeOperation}
+              <button
+                type="button"
+                class="btn btn--small status-notice-cancel"
+                title={`Stop ${mg30Store.activeOperation.label.toLowerCase()}`}
+                onclick={() => mg30Store.cancelActiveOperation()}
+              >
+                CANCEL
+              </button>
+            {:else if !isLoading}
               <button
                 type="button"
                 class="status-notice-close"
@@ -492,6 +501,13 @@
   }
   .status-notice-led {
     margin-top: 5px;
+  }
+  .status-notice-cancel {
+    flex: none;
+    height: 22px;
+    margin-top: -1px;
+    padding: 0 9px;
+    font-size: 9px;
   }
   .status-notice-text {
     flex: 1;

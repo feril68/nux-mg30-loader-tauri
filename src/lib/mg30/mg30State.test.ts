@@ -108,6 +108,35 @@ describe("MG-30 application state", () => {
     expect(mocks.controller.setParam).toHaveBeenCalledWith("amp", "starlift", "bass", 60, "amp");
   });
 
+  it("arms, cancels, and ends a cancellable operation", () => {
+    mg30Store.appState = "loading";
+
+    const operation = mg30Store.beginOperation("Generating a patch");
+    expect(mg30Store.activeOperation?.id).toBe(operation.id);
+    expect(operation.cancelled).toBe(false);
+
+    expect(mg30Store.cancelActiveOperation()).toBe(true);
+    expect(operation.cancelled).toBe(true);
+    expect(mg30Store.activeOperation).toBeNull();
+    expect(mg30Store.appState).toBe("ready");
+    expect(mg30Store.activity).toMatchObject({ kind: "info" });
+    expect(mg30Store.activity?.text).toContain("Cancelled");
+
+    // Ending an operation that was already cancelled is harmless.
+    mg30Store.endOperation(operation);
+    expect(mg30Store.activeOperation).toBeNull();
+    expect(mg30Store.cancelActiveOperation()).toBe(false);
+  });
+
+  it("ignores a stale operation when a newer one is running", () => {
+    const first = mg30Store.beginOperation("First");
+    const second = mg30Store.beginOperation("Second");
+
+    mg30Store.endOperation(first);
+
+    expect(mg30Store.activeOperation?.id).toBe(second.id);
+  });
+
   it("resets bypass, loads a connected preset, and restores ready state", async () => {
     mg30Store.connection = "connected";
 

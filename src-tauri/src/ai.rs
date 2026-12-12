@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
+use std::time::Duration;
 use tauri::{AppHandle, Manager, path::BaseDirectory};
 
 #[derive(Deserialize)]
@@ -26,6 +27,31 @@ pub struct AiResponse {
 }
 
 const OLLAMA_ENDPOINT: &str = "http://127.0.0.1:11434/api/generate";
+
+/// A local model can take a while, but it must never hang the UI forever.
+const AI_REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+const AI_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn ai_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(AI_CONNECT_TIMEOUT)
+        .timeout(AI_REQUEST_TIMEOUT)
+        .build()
+        .map_err(|e| format!("Could not build the HTTP client: {}", e))
+}
+
+/// Turns a transport failure into something actionable for the user.
+fn describe_request_failure(context: &str, timed_out: bool, detail: &str) -> String {
+    if timed_out {
+        format!(
+            "{} timed out after {} seconds. Check that the provider is reachable and try again.",
+            context,
+            AI_REQUEST_TIMEOUT.as_secs()
+        )
+    } else {
+        format!("{}: {}", context, detail)
+    }
+}
 
 fn gemini_endpoint(model: &str, api_key: &str) -> String {
     format!(
@@ -64,7 +90,7 @@ pub fn get_chat_template(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn ollama_generate(payload: OllamaPayload) -> Result<AiResponse, String> {
-    let client = reqwest::Client::new();
+    let client = ai_client()?;
     let res = client
         .post(OLLAMA_ENDPOINT)
         .json(&json!({
@@ -75,9 +101,11 @@ pub async fn ollama_generate(payload: OllamaPayload) -> Result<AiResponse, Strin
         }))
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| describe_request_failure("Ollama request", e.is_timeout(), &e.to_string()))?;
 
-    let body: Value = res.json().await.map_err(|e| e.to_string())?;
+    let body: Value = res.json().await.map_err(|e| {
+        describe_request_failure("Invalid Ollama response", e.is_timeout(), &e.to_string())
+    })?;
     Ok(AiResponse {
         response: ollama_text(&body),
     })
@@ -86,7 +114,7 @@ pub async fn ollama_generate(payload: OllamaPayload) -> Result<AiResponse, Strin
 #[tauri::command]
 pub async fn gemini_generate(payload: GeminiPayload) -> Result<AiResponse, String> {
     let url = gemini_endpoint(&payload.model, &payload.api_key);
-    let client = reqwest::Client::new();
+    let client = ai_client()?;
     let res = client
         .post(&url)
         .json(&json!({
@@ -95,13 +123,12 @@ pub async fn gemini_generate(payload: GeminiPayload) -> Result<AiResponse, Strin
         }))
         .send()
         .await
-        .map_err(|e| format!("Network error: {}", e))?;
+        .map_err(|e| describe_request_failure("Gemini request", e.is_timeout(), &e.to_string()))?;
 
     let status = res.status();
-    let body: Value = res
-        .json()
-        .await
-        .map_err(|e| format!("Invalid API response: {}", e))?;
+    let body: Value = res.json().await.map_err(|e| {
+        describe_request_failure("Invalid Gemini response", e.is_timeout(), &e.to_string())
+    })?;
 
     if !status.is_success() {
         return Err(format!(
@@ -172,5 +199,31 @@ mod tests {
             "{\"amp\":{}}"
         );
         assert_eq!(ollama_text(&json!({})), "");
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    #[test]
+    fn the_http_client_is_configured_with_timeouts() {
+        assert!(ai_client().is_ok());
+    }
+
+    #[test]
+    fn a_timeout_is_explained_in_terms_of_seconds() {
+        let message = describe_request_failure("Ollama request", true, "operation timed out");
+
+        assert!(message.contains("Ollama request"));
+        assert!(message.contains("90 seconds"));
+        assert!(message.contains("reachable"));
+    }
+
+    #[test]
+    fn other_transport_failures_keep_their_detail() {
+        let message = describe_request_failure("Gemini request", false, "connection refused");
+
+        assert_eq!(message, "Gemini request: connection refused");
     }
 }

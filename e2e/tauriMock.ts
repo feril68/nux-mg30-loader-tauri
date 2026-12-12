@@ -93,3 +93,30 @@ export async function getTauriCalls(page: Page): Promise<TauriCall[]> {
       ).__e2eTauriCalls ?? [],
   );
 }
+
+/**
+ * Makes `ollama_generate` hang forever, like a provider that accepted the
+ * connection and then went quiet. Must be registered after `installTauriMock`.
+ */
+export async function stallOllamaGenerate(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const internals = (
+      window as unknown as {
+        __TAURI_INTERNALS__?: {
+          invoke: (command: string, args?: unknown) => Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    if (!internals) return;
+
+    const original = internals.invoke.bind(internals);
+    internals.invoke = async (command: string, args?: unknown) => {
+      if (command === "ollama_generate") {
+        return new Promise<never>(() => {
+          /* never settles */
+        });
+      }
+      return original(command, args);
+    };
+  });
+}

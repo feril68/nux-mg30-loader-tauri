@@ -10,11 +10,24 @@ export type AppState = "booting" | "ready" | "loading";
 
 export type ConnectionState = "searching" | "connected" | "disconnected";
 
+/**
+ * A long-running, user-cancellable task (currently AI generation). Device loads
+ * are deliberately not cancellable: stopping one half-way would leave the pedal
+ * in an unknown state.
+ */
+export interface CancellableOperation {
+  id: number;
+  label: string;
+  cancelled: boolean;
+}
+
 class MG30Store {
   appState = $state<AppState>("booting");
   connection = $state<ConnectionState>("searching");
   /** Latest user-facing message; null when there is nothing to report. */
   activity = $state<Activity | null>(null);
+  /** Set while a task offers the user a way out of its busy state. */
+  activeOperation = $state<CancellableOperation | null>(null);
 
   liveCCEnabled = $state<boolean>(false);
   isResettingBypass = $state<boolean>(false);
@@ -28,6 +41,7 @@ class MG30Store {
 
   private controller = new MG30Controller();
   private isConnecting = false;
+  private operationSequence = 0;
 
   notify(kind: ActivityKind, text: string) {
     this.activity = { kind, text, at: Date.now() };
@@ -35,6 +49,38 @@ class MG30Store {
 
   dismissActivity() {
     this.activity = null;
+  }
+
+  beginOperation(label: string): CancellableOperation {
+    const operation: CancellableOperation = {
+      id: ++this.operationSequence,
+      label,
+      cancelled: false,
+    };
+    this.activeOperation = operation;
+    return operation;
+  }
+
+  endOperation(operation: CancellableOperation) {
+    if (this.activeOperation?.id === operation.id) {
+      this.activeOperation = null;
+    }
+  }
+
+  /**
+   * Marks the running operation as abandoned and releases the busy state. The
+   * underlying request cannot be aborted; whoever awaited it must check
+   * `operation.cancelled` and discard the result.
+   */
+  cancelActiveOperation(): boolean {
+    const operation = this.activeOperation;
+    if (!operation) return false;
+
+    operation.cancelled = true;
+    this.activeOperation = null;
+    this.appState = "ready";
+    this.notify("info", "Cancelled. Nothing was changed.");
+    return true;
   }
 
   setActivePreset(

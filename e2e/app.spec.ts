@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getTauriCalls, installTauriMock } from "./tauriMock";
+import { getTauriCalls, installTauriMock, stallOllamaGenerate } from "./tauriMock";
 
 test.beforeEach(async ({ page }) => {
   await installTauriMock(page);
@@ -397,4 +397,36 @@ test("shows a recoverable error page for unknown routes", async ({ page }) => {
 
   await page.getByRole("button", { name: "GO TO JSON LOADER" }).click();
   await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+});
+
+test("cancels a stalled AI generation and frees the app", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mg30_ai_settings",
+      JSON.stringify({
+        provider: "ollama",
+        geminiApiKey: "",
+        geminiModel: "gemini-2.5-flash",
+        ollamaModel: "mg30-ai",
+      }),
+    );
+  });
+  await stallOllamaGenerate(page);
+
+  await page.goto("/ai-loader");
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
+  await page.getByLabel("Song Name *").fill("Stalled");
+  await page.getByLabel("Instrument Name *").fill("Guitar");
+
+  const generate = page.getByRole("button", { name: "GENERATE & LOAD TO DEVICE" });
+  await generate.click();
+
+  // Busy: the generator is disabled and the activity strip offers a way out.
+  await expect(generate).toBeDisabled();
+  await expect(page.getByTestId("activity-notice")).toContainText("Generating");
+
+  await page.getByRole("button", { name: "CANCEL" }).click();
+
+  await expect(page.getByTestId("activity-notice")).toContainText("Cancelled");
+  await expect(generate).toBeEnabled();
 });

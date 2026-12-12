@@ -135,20 +135,51 @@ function normalizeGeneratedPayload(parsed: unknown): GeneratedAiPayload {
   };
 }
 
+/**
+ * Client-side guard on provider calls. The Rust side has its own timeout, but
+ * an unanswered IPC call would otherwise leave the UI in its busy state forever.
+ */
+export const AI_REQUEST_TIMEOUT_MS = 100_000;
+
+function invokeWithTimeout<T>(command: string, payload: Record<string, unknown>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(
+        new Error(
+          `The AI provider did not answer within ${Math.round(
+            AI_REQUEST_TIMEOUT_MS / 1000,
+          )} seconds. Check that it is reachable, then try again.`,
+        ),
+      );
+    }, AI_REQUEST_TIMEOUT_MS);
+
+    invoke<T>(command, payload).then(
+      (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 async function runPromptAgainstProvider(
   prompt: string,
   settings: AISettings,
 ): Promise<GeneratedAiPayload> {
   const res =
     settings.provider === "gemini"
-      ? await invoke<{ response: string }>("gemini_generate", {
+      ? await invokeWithTimeout<{ response: string }>("gemini_generate", {
           payload: {
             apiKey: settings.geminiApiKey.trim(),
             model: settings.geminiModel.trim() || "gemini-2.5-flash",
             prompt,
           },
         })
-      : await invoke<{ response: string }>("ollama_generate", {
+      : await invokeWithTimeout<{ response: string }>("ollama_generate", {
           payload: {
             model: settings.ollamaModel.trim() || "mg30-ai",
             prompt,

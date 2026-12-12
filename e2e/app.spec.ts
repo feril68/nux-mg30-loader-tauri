@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { getTauriCalls, installTauriMock, stallOllamaGenerate } from "./tauriMock";
+import {
+  getTauriCalls,
+  installTauriMock,
+  mockUpdateAvailable,
+  stallOllamaGenerate,
+} from "./tauriMock";
 
 test.beforeEach(async ({ page }) => {
   await installTauriMock(page);
@@ -589,4 +594,23 @@ test("opens note links in the browser instead of navigating the app", async ({ p
   const call = (await getTauriCalls(page)).find((entry) => entry.command === "open_external_link");
   expect(call?.args).toEqual({ url: "https://example.com/spec" });
   await expect(page).toHaveURL(/\/ai-info$/);
+});
+
+test("reports update status from the version button", async ({ page }) => {
+  await page.goto("/");
+  const versionButton = page.getByTestId("version-button");
+  await expect(versionButton).toHaveText("v1.0.0");
+
+  await versionButton.click();
+
+  await expect(page.getByTestId("activity-notice")).toContainText("latest version");
+  await expect(versionButton).toHaveText("v1.0.0");
+});
+
+test("surfaces an available update on launch", async ({ page }) => {
+  await mockUpdateAvailable(page, "9.9.9");
+
+  await page.goto("/");
+
+  await expect(page.getByTestId("activity-notice")).toContainText("Version 9.9.9 is available");
 });

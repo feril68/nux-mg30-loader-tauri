@@ -109,6 +109,34 @@ CI (`.github/workflows/ci.yml`) runs the frontend gates and a production build
 in one job, the Playwright suite in a second, and Rust formatting plus tests in a
 third.
 
+## Window and updates
+
+The window remembers its size and position between launches (Tauri's window-state
+plugin), so enlarging the editor sticks.
+
+The version in the header (`v1.0.0`) is a button that checks for a newer release,
+and the same check runs once at launch. A check only _reports_: nothing is
+downloaded or installed, and this repository does not ship an update endpoint or
+signing key, so out of the box the check answers "Update checks are not
+configured for this build."
+
+To enable real update checks:
+
+1. Generate a signing keypair once, keeping the private key outside the repo:
+   `npm run tauri -- signer generate -w ~/.tauri/mg30.key`
+2. In `src-tauri/tauri.conf.json`, add a top-level `plugins.updater` block with
+   the generated public key (`pubkey`) and the URL that will serve `latest.json`
+   (`endpoints`; for GitHub Releases:
+   `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`).
+3. Set `bundle.createUpdaterArtifacts` to `true` and export
+   `TAURI_SIGNING_PRIVATE_KEY` (plus its password, if any) when building, so the
+   installer is signed and the release metadata is produced.
+4. Publish the signed installer and `latest.json` to that endpoint.
+
+Installing an update from inside the app is deliberately not implemented yet;
+when an update is available the app names the version and points at the releases
+page.
+
 ## Connecting to an MG-30
 
 1. Connect the MG-30 over USB and make sure Windows recognizes it as a MIDI

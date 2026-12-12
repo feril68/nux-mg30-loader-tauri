@@ -59,6 +59,10 @@ export async function installTauriMock(page: Page): Promise<void> {
             }
             case "open_external_link":
               return undefined;
+            case "plugin:app|version":
+              return "1.0.0";
+            case "plugin:updater|check":
+              return null;
             case "save_preset_file": {
               const payload = args as { filename?: string; content?: string } | undefined;
               const path = `C:/Users/e2e/Downloads/${payload?.filename ?? "export.json"}`;
@@ -152,4 +156,36 @@ export async function stallOllamaGenerate(page: Page): Promise<void> {
       return original(command, args);
     };
   });
+}
+
+/**
+ * Makes the updater report a newer release. Must be registered after
+ * `installTauriMock`.
+ */
+export async function mockUpdateAvailable(page: Page, version = "9.9.9"): Promise<void> {
+  await page.addInitScript((nextVersion: string) => {
+    const internals = (
+      window as unknown as {
+        __TAURI_INTERNALS__?: {
+          invoke: (command: string, args?: unknown) => Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    if (!internals) return;
+
+    const original = internals.invoke.bind(internals);
+    internals.invoke = async (command: string, args?: unknown) => {
+      if (command === "plugin:updater|check") {
+        return {
+          rid: 1,
+          currentVersion: "1.0.0",
+          version: nextVersion,
+          date: new Date().toISOString(),
+          body: "Release notes",
+          rawJson: "{}",
+        };
+      }
+      return original(command, args);
+    };
+  }, version);
 }

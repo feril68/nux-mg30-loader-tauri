@@ -25,6 +25,8 @@ serde_json = "1"
 midir = "0.11.2"
 reqwest = { version = "0.13.5", features = ["json"] }
 opener = "0.8"
+tauri-plugin-window-state = "2"
+tauri-plugin-updater = "2"
 
 # The system keychain is only used where a native build ships.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]

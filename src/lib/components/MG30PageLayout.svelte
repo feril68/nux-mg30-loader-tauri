@@ -6,6 +6,7 @@
   import { MG30_MESSAGES } from "$lib/mg30/constants";
   import { activityDismissDelay } from "$lib/mg30/activity";
   import { mg30Store } from "$lib/mg30/mg30State.svelte";
+  import { checkForUpdates, currentAppVersion } from "$lib/updates";
 
   interface Props {
     title: string;
@@ -39,9 +40,43 @@
     activity ?? (isLoading ? { kind: "info" as const, text: MG30_MESSAGES.working, at: 0 } : null),
   );
 
+  let appVersion = $state("");
+  let isCheckingUpdates = $state(false);
+
   onMount(() => {
     void mg30Store.init().catch(() => undefined);
+
+    void currentAppVersion().then((version) => {
+      appVersion = version;
+    });
+
+    // Quiet on launch: only speak up when a newer release exists.
+    void checkForUpdates().then((result) => {
+      if (result.status === "available") {
+        mg30Store.notify("info", result.message);
+      }
+    });
   });
+
+  async function handleCheckUpdates() {
+    if (isCheckingUpdates) return;
+    isCheckingUpdates = true;
+
+    try {
+      const result = await checkForUpdates();
+      const kind =
+        result.status === "available"
+          ? "info"
+          : result.status === "up-to-date"
+            ? "success"
+            : result.status === "unconfigured"
+              ? "info"
+              : "warning";
+      mg30Store.notify(kind, result.message);
+    } finally {
+      isCheckingUpdates = false;
+    }
+  }
 
   // Transient messages retire themselves; problems wait for the user.
   $effect(() => {
@@ -80,7 +115,21 @@
           </div>
           <div class="title-stack">
             <h1>{title}</h1>
-            <span class="eyebrow">Tone workbench</span>
+            <div class="title-meta">
+              <span class="eyebrow">Tone workbench</span>
+              <span class="meta-separator" aria-hidden="true">·</span>
+              <button
+                type="button"
+                class="version-btn"
+                aria-label={appVersion ? `v${appVersion} — check for updates` : "Check for updates"}
+                title="Check for updates"
+                data-testid="version-button"
+                disabled={isCheckingUpdates}
+                onclick={handleCheckUpdates}
+              >
+                {isCheckingUpdates ? "CHECKING" : appVersion ? `v${appVersion}` : "UPDATES"}
+              </button>
+            </div>
           </div>
         </div>
         <div class="header-right">
@@ -356,6 +405,38 @@
   .title-stack .eyebrow {
     font-size: 9px;
     letter-spacing: 0.2em;
+  }
+  .title-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+  .meta-separator {
+    font-size: 9px;
+    color: var(--ink-3);
+  }
+  .version-btn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 2px;
+    transition: color 0.12s ease;
+  }
+  .version-btn:hover:enabled {
+    color: var(--ink-2);
+    text-decoration-color: var(--amber-edge);
+  }
+  .version-btn:disabled {
+    opacity: 0.6;
+    cursor: progress;
   }
   .header-right {
     display: flex;

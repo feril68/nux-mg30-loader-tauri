@@ -284,12 +284,43 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
     input.value = String(nextValue);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }, originalBass + 1);
+  await slider.dispatchEvent("change");
   await expect
     .poll(async () =>
       (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
         .length,
     )
     .toBeGreaterThan(loadedMidiSendCount);
+
+  const beforeUndoSendCount = (await getTauriCalls(page)).filter(
+    (call) => call.command === "midi_send",
+  ).length;
+  await page.getByRole("button", { name: "UNDO" }).click();
+  await expect(page.locator(".live-state")).toContainText("LIVE CC ENABLED", {
+    timeout: 20_000,
+  });
+  await expect.poll(readBass).toBe(originalBass);
+  await expect
+    .poll(async () =>
+      (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
+        .length,
+    )
+    .toBeGreaterThan(beforeUndoSendCount);
+
+  const beforeRedoSendCount = (await getTauriCalls(page)).filter(
+    (call) => call.command === "midi_send",
+  ).length;
+  await page.getByRole("button", { name: "REDO" }).click();
+  await expect(page.locator(".live-state")).toContainText("LIVE CC ENABLED", {
+    timeout: 20_000,
+  });
+  await expect.poll(readBass).toBe(originalBass + 1);
+  await expect
+    .poll(async () =>
+      (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
+        .length,
+    )
+    .toBeGreaterThan(beforeRedoSendCount);
 
   const beforeResetSendCount = (await getTauriCalls(page)).filter(
     (call) => call.command === "midi_send",

@@ -29,6 +29,62 @@ import { mg30Store } from "$lib/mg30/mg30State.svelte";
 import { createJsonHistory } from "$lib/mg30/jsonHistory.svelte";
 import { JsonPresetController } from "$lib/mg30/jsonPresetController.svelte";
 
+interface HistoryParamChange {
+  block: EffectBlock;
+  param: string;
+  value: number;
+}
+
+const HISTORY_SYNC_BLOCKS: EffectBlock[] = ["wah", ...DEFAULT_MG30_CHAIN];
+
+function findSingleHistoryParamChange(
+  previous: MG30FullConfig,
+  next: MG30FullConfig,
+): HistoryParamChange | null {
+  const withoutParameters = (config: MG30FullConfig) => {
+    const copy = { ...config };
+    for (const block of HISTORY_SYNC_BLOCKS) {
+      const blockConfig = copy[block];
+      if (!blockConfig) continue;
+      const normalizedBlock = { ...blockConfig };
+      if (block === "ir") {
+        delete normalizedBlock.cabinetParameter;
+      } else {
+        delete normalizedBlock.parameter;
+      }
+      copy[block] = normalizedBlock;
+    }
+    return JSON.stringify(copy);
+  };
+
+  if (withoutParameters(previous) !== withoutParameters(next)) return null;
+
+  const changes: HistoryParamChange[] = [];
+  for (const block of HISTORY_SYNC_BLOCKS) {
+    const previousBlock = previous[block];
+    const nextBlock = next[block];
+    const previousParams =
+      block === "ir"
+        ? previousBlock?.cabinetParameter
+        : previousBlock?.parameter;
+    const nextParams =
+      block === "ir" ? nextBlock?.cabinetParameter : nextBlock?.parameter;
+
+    for (const param of new Set([
+      ...Object.keys(previousParams ?? {}),
+      ...Object.keys(nextParams ?? {}),
+    ])) {
+      const previousValue = previousParams?.[param];
+      const value = nextParams?.[param];
+      if (previousValue === value) continue;
+      if (typeof value !== "number") return null;
+      changes.push({ block, param, value });
+    }
+  }
+
+  return changes.length === 1 ? changes[0] : null;
+}
+
 export class JsonLoaderController {
   history = createJsonHistory(this.resolveInitialJsonText());
 
@@ -133,16 +189,58 @@ export class JsonLoaderController {
     this.history.commitManualTextareaSnapshot();
   }
 
-  undo() {
+  async undo() {
     const previous = this.jsonText;
+    const wasLiveCCEnabled = mg30Store.liveCCEnabled;
     this.history.undo();
-    if (this.jsonText !== previous) mg30Store.liveCCEnabled = false;
+    if (this.jsonText !== previous && wasLiveCCEnabled) {
+      await this.syncHistoryStateToDevice(previous);
+    }
   }
 
-  redo() {
+  async redo() {
     const previous = this.jsonText;
+    const wasLiveCCEnabled = mg30Store.liveCCEnabled;
     this.history.redo();
-    if (this.jsonText !== previous) mg30Store.liveCCEnabled = false;
+    if (this.jsonText !== previous && wasLiveCCEnabled) {
+      await this.syncHistoryStateToDevice(previous);
+    }
+  }
+
+  private async syncHistoryStateToDevice(previousJson: string) {
+    const config = parseCleanMG30Config(this.jsonText);
+    if (!config) {
+      mg30Store.liveCCEnabled = false;
+      mg30Store.status = "❌ Cannot sync invalid JSON to MG-30";
+      return;
+    }
+
+    const previousConfig = parseCleanMG30Config(previousJson);
+    if (previousConfig) {
+      const paramChange = findSingleHistoryParamChange(
+        previousConfig,
+        config,
+      );
+      if (paramChange) {
+        const blockConfig = config[paramChange.block];
+        const modelName = getBlockModelName(
+          paramChange.block,
+          blockConfig,
+        );
+        if (modelName) {
+          mg30Store.setBlockParam(
+            paramChange.block,
+            modelName,
+            paramChange.param,
+            paramChange.value,
+            getModelSourceBlock(paramChange.block, blockConfig),
+          );
+          return;
+        }
+      }
+    }
+
+    await mg30Store.syncConfigToDevice(config);
   }
 
   async resetToPresetBaseline() {
@@ -182,13 +280,13 @@ export class JsonLoaderController {
       this.tryFormatEditorJson();
     } else if (isMod && !event.shiftKey && event.key.toLowerCase() === "z") {
       event.preventDefault();
-      this.undo();
+      void this.undo();
     } else if (
       (isMod && event.key.toLowerCase() === "y") ||
       (isMod && event.shiftKey && event.key.toLowerCase() === "z")
     ) {
       event.preventDefault();
-      this.redo();
+      void this.redo();
     }
   }
 

@@ -160,4 +160,35 @@ describe("MG-30 application state", () => {
     expect(mg30Store.isResettingBypass).toBe(false);
     expect(mg30Store.liveCCEnabled).toBe(false);
   });
+
+  it("syncs history changes without resetting bypass and preserves live CC", async () => {
+    mg30Store.isConnected = true;
+    mg30Store.liveCCEnabled = true;
+    mocks.controller.loadConfig.mockResolvedValue(undefined);
+
+    await expect(
+      mg30Store.syncConfigToDevice(DEFAULT_MG30_CONFIG),
+    ).resolves.toBe(true);
+
+    expect(mocks.controller.resetAllBlocksToBypass).not.toHaveBeenCalled();
+    expect(mocks.controller.loadConfig).toHaveBeenCalledWith(
+      DEFAULT_MG30_CONFIG,
+    );
+    expect(mg30Store.appState).toBe("ready");
+    expect(mg30Store.liveCCEnabled).toBe(true);
+  });
+
+  it("disables live CC and reports failures when history sync fails", async () => {
+    mg30Store.isConnected = true;
+    mg30Store.liveCCEnabled = true;
+    mocks.controller.loadConfig.mockRejectedValue(new Error("MIDI unavailable"));
+
+    await expect(
+      mg30Store.syncConfigToDevice(DEFAULT_MG30_CONFIG),
+    ).resolves.toBe(false);
+
+    expect(mg30Store.appState).toBe("ready");
+    expect(mg30Store.liveCCEnabled).toBe(false);
+    expect(mg30Store.status).toContain("MIDI unavailable");
+  });
 });

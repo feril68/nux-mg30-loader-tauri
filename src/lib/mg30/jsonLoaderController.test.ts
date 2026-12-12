@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     setBlockModel: vi.fn(),
     setBlockParam: vi.fn(),
     loadPresetToDevice: vi.fn(),
+    syncConfigToDevice: vi.fn(),
   },
   loadGeneratedJsonOutput: vi.fn(() => ""),
   saveAdditionalInfo: vi.fn(),
@@ -41,6 +42,8 @@ describe("JSON loader controller", () => {
     mocks.store.setBlockParam.mockClear();
     mocks.store.loadPresetToDevice.mockClear();
     mocks.store.loadPresetToDevice.mockResolvedValue(true);
+    mocks.store.syncConfigToDevice.mockClear();
+    mocks.store.syncConfigToDevice.mockResolvedValue(true);
     mocks.loadGeneratedJsonOutput.mockReturnValue("");
     mocks.saveAdditionalInfo.mockClear();
     mocks.saveGeneratedJsonOutput.mockClear();
@@ -146,6 +149,7 @@ describe("JSON loader controller", () => {
   });
 
   it("coalesces slider input into one undo step while updating JSON immediately", () => {
+    mocks.store.liveCCEnabled = false;
     const controller = new JsonLoaderController();
     const originalValue =
       controller.warningState.parsedConfig?.amp?.parameter?.bass;
@@ -171,6 +175,55 @@ describe("JSON loader controller", () => {
       originalValue,
     );
     expect(mocks.store.liveCCEnabled).toBe(false);
+    expect(mocks.store.syncConfigToDevice).not.toHaveBeenCalled();
+  });
+
+  it("syncs live editor state to the device on undo and redo", async () => {
+    const controller = new JsonLoaderController();
+
+    controller.changeBlockParam("amp", "bass", 60, false);
+    controller.commitSliderHistory();
+    mocks.store.setBlockParam.mockClear();
+
+    await controller.undo();
+    expect(
+      controller.warningState.parsedConfig?.amp?.parameter?.bass,
+    ).toBe(DEFAULT_MG30_CONFIG.amp?.parameter?.bass);
+    expect(mocks.store.setBlockParam).toHaveBeenLastCalledWith(
+      "amp",
+      "starlift",
+      "bass",
+      DEFAULT_MG30_CONFIG.amp?.parameter?.bass,
+      "amp",
+    );
+    expect(mocks.store.syncConfigToDevice).not.toHaveBeenCalled();
+    expect(mocks.store.liveCCEnabled).toBe(true);
+
+    await controller.redo();
+    expect(
+      controller.warningState.parsedConfig?.amp?.parameter?.bass,
+    ).toBe(60);
+    expect(mocks.store.setBlockParam).toHaveBeenLastCalledWith(
+      "amp",
+      "starlift",
+      "bass",
+      60,
+      "amp",
+    );
+    expect(mocks.store.syncConfigToDevice).not.toHaveBeenCalled();
+    expect(mocks.store.liveCCEnabled).toBe(true);
+  });
+
+  it("uses a full device sync for undoing a model change", async () => {
+    const controller = new JsonLoaderController();
+    controller.changeBlockModel("amp", "jazzClean");
+
+    await controller.undo();
+
+    expect(mocks.store.syncConfigToDevice).toHaveBeenCalledWith(
+      DEFAULT_MG30_CONFIG,
+    );
+    expect(mocks.store.liveCCEnabled).toBe(true);
   });
 
   it("saves extracted notes and reports paste status", () => {

@@ -70,6 +70,27 @@ class MG30Store {
     await this.controller.loadConfig(config);
   }
 
+  async syncConfigToDevice(config: MG30FullConfig): Promise<boolean> {
+    if (!this.isConnected || !this.liveCCEnabled) {
+      if (!this.isConnected) this.liveCCEnabled = false;
+      return false;
+    }
+
+    try {
+      this.appState = "loading";
+      this.status = MG30_MESSAGES.sendingToDevice;
+      await this.loadConfig(config, this.activePresetName);
+      this.appState = "ready";
+      this.status = MG30_MESSAGES.connected;
+      return true;
+    } catch (err) {
+      this.appState = "ready";
+      this.liveCCEnabled = false;
+      this.status = `${MG30_MESSAGES.jsonLoadError}: ${err instanceof Error ? err.message : String(err)}`;
+      return false;
+    }
+  }
+
   setBlockModel(
     block: EffectBlock,
     modelName: string,

@@ -19,6 +19,8 @@
   let pointerStartX = 0
   let pointerStartY = 0
 
+  let blockCount = $derived(String(chainBlocks.length).padStart(2, '0'))
+
   function getBlockSummary(block: EffectBlock): { model: string; active: boolean; swapped: boolean } {
     const cfg = parsedConfig?.[block]
     const model = getBlockModelName(block, cfg)
@@ -80,109 +82,204 @@
   }
 </script>
 
-<div class="chain-strip" role="list" aria-label="Signal Chain Blocks">
-  {#each chainBlocks as block (block)}
-    {@const info = getBlockSummary(block)}
-    <button
-      type="button"
-      class="chain-pill"
-      data-chain-block={block}
-      class:active={info.active}
-      class:selected={selectedBlock === block}
-      class:dragging={draggedBlock === block && isDraggingActive}
-      class:drag-over={dragOverBlock === block && draggedBlock !== block}
-      disabled={!parsedConfig}
-      onpointerdown={(e) => handlePillPointerDown(e, block)}
-      title={`${BLOCK_LABELS[block]}: ${info.model} (Click to edit, drag to reorder)`}
-    >
-      <span class="pill-top">
-        <span class="pill-block">{BLOCK_LABELS[block]}</span>
-        {#if info.swapped}
-          <span class="pill-swap">SWP</span>
-        {/if}
-      </span>
-      <span class="pill-model">{info.model}</span>
-    </button>
-  {/each}
+<div class="chain">
+  <div class="chain-head">
+    <span class="eyebrow">Signal chain</span>
+    <span class="chain-count num">{blockCount} BLOCKS</span>
+  </div>
+  <div class="chain-strip" role="list" aria-label="Signal Chain Blocks">
+    {#each chainBlocks as block (block)}
+      {@const info = getBlockSummary(block)}
+      <button
+        type="button"
+        class="chain-pill"
+        data-chain-block={block}
+        class:active={info.active}
+        class:selected={selectedBlock === block}
+        class:dragging={draggedBlock === block && isDraggingActive}
+        class:drag-over={dragOverBlock === block && draggedBlock !== block}
+        disabled={!parsedConfig}
+        onpointerdown={(e) => handlePillPointerDown(e, block)}
+        title={`${BLOCK_LABELS[block]}: ${info.model} (Click to edit, drag to reorder)`}
+      >
+        <span class="pill-top">
+          <span class="pill-led" aria-hidden="true"></span>
+          <span class="pill-block">{BLOCK_LABELS[block]}</span>
+          {#if info.swapped}
+            <span class="pill-swap">SWP</span>
+          {/if}
+        </span>
+        <span class="pill-model" class:is-off={!info.active}>{info.model}</span>
+      </button>
+    {/each}
+  </div>
 </div>
 
 <style>
+  .chain {
+    flex-shrink: 0;
+    margin-bottom: 12px;
+  }
+  .chain-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px 5px;
+  }
+  .chain-count {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--ink-3);
+  }
   .chain-strip {
     display: grid;
     grid-template-columns: repeat(9, minmax(0, 1fr));
-    gap: 5px;
-    margin-bottom: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: linear-gradient(var(--panel), #101314);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 4%),
+      0 1px 0 rgb(0 0 0 / 40%);
+    overflow: hidden;
   }
   .chain-pill {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
-    background: #181818;
-    border: 1px solid #2e2e2e;
-    border-radius: 6px;
-    padding: 5px 6px;
+    min-width: 0;
+    padding: 8px 9px 9px;
+    border: 0;
+    border-left: 1px solid var(--line-soft);
+    background: transparent;
     cursor: grab;
     user-select: none;
     touch-action: none;
     text-align: left;
-    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+    transition:
+      background 0.13s ease,
+      box-shadow 0.13s ease,
+      color 0.13s ease;
   }
-  .chain-pill.active {
-    background: #18231f;
-    border-color: #2f5e4b;
+  .chain-pill:first-child {
+    border-left: 0;
+  }
+  .chain-pill + .chain-pill {
+    box-shadow: inset 1px 0 0 rgb(255 255 255 / 2%);
+  }
+  /* Connector chevrons sitting in the cell gap */
+  .chain-pill:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    margin-top: -3px;
+    border-top: 1px solid #3f474b;
+    border-right: 1px solid #3f474b;
+    transform: rotate(45deg);
+    pointer-events: none;
   }
   .chain-pill:hover:enabled {
-    border-color: #00ff9d;
-  }
-  .chain-pill.selected {
-    border-color: #00ff9d;
-    background: #1d2e27;
-    box-shadow: 0 0 0 1px #00ff9d44;
+    background: rgb(255 255 255 / 3%);
   }
   .chain-pill:disabled {
     opacity: 0.45;
     cursor: not-allowed;
   }
+  .chain-pill.selected {
+    background: linear-gradient(180deg, rgb(229 160 60 / 13%), rgb(229 160 60 / 3%));
+    box-shadow:
+      inset 0 0 0 1px var(--amber-edge),
+      inset 0 2px 0 var(--amber);
+  }
   .chain-pill.dragging {
-    opacity: 0.4;
+    opacity: 0.35;
     cursor: grabbing;
   }
   .chain-pill.drag-over {
-    border-color: #00ff9d;
-    border-style: dashed;
-    background: #1a2d25;
-    transform: translateY(-1px);
+    background: rgb(229 160 60 / 16%);
+    box-shadow:
+      inset 0 0 0 1px var(--amber),
+      inset 0 2px 0 var(--amber);
   }
   .pill-top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 6px;
     width: 100%;
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    color: #8f8f8f;
+    min-width: 0;
   }
-  .chain-pill.active .pill-top {
-    color: #00ff9d;
+  .pill-led {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-radius: 50%;
+    background: #2c3235;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 55%);
+    transition:
+      background 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .chain-pill.active .pill-led {
+    background: var(--amber);
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 40%),
+      0 0 5px rgb(229 160 60 / 55%);
+  }
+  .chain-pill.selected .pill-led {
+    background: var(--amber-hi);
+  }
+  .pill-block {
+    font-family: var(--font-ui);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chain-pill.active .pill-block {
+    color: var(--ink-2);
+  }
+  .chain-pill.selected .pill-block {
+    color: var(--ink);
   }
   .pill-swap {
-    background: #332712;
-    color: #ffb84d;
-    border-radius: 3px;
+    margin-left: auto;
     padding: 0 3px;
-    font-size: 0.58rem;
+    border: 1px solid rgb(229 160 60 / 35%);
+    border-radius: 2px;
+    color: var(--amber);
+    font-family: var(--font-ui);
+    font-size: 7.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 12px;
   }
   .pill-model {
     width: 100%;
-    font-size: 0.72rem;
-    color: #6e6e6e;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .chain-pill.active .pill-model {
-    color: #e4e4e4;
+    color: var(--ink);
+  }
+  .pill-model.is-off {
+    color: var(--ink-3);
+    letter-spacing: 0.1em;
+  }
+  @media (max-width: 820px) {
+    .chain-strip {
+      grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    }
   }
 </style>

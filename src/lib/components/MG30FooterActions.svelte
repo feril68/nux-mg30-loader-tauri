@@ -19,10 +19,10 @@
 </script>
 
 <div class="footer-actions">
-  <button class="reset-btn" disabled={disableReset} onclick={onReset}>
+  <button type="button" class="reset-btn btn btn--ghost" disabled={disableReset} onclick={onReset}>
     {resetLabel}
   </button>
-  <button class="load-btn" disabled={disableLoad} onclick={onLoad}>
+  <button type="button" class="load-btn btn btn--primary" disabled={disableLoad} onclick={onLoad}>
     {loadLabel}
   </button>
 </div>
@@ -30,44 +30,25 @@
 <style>
   .footer-actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     gap: 10px;
   }
   .reset-btn {
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    padding: 12px 18px;
-    font-weight: bold;
-    border-radius: 4px;
-    cursor: pointer;
+    color: var(--ink-3);
   }
   .reset-btn:hover:enabled {
-    border-color: #00ff9d;
-    color: #00ff9d;
-  }
-  .reset-btn:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
+    color: var(--ink-2);
+    background: transparent;
+    border-color: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--line-strong);
   }
   .load-btn {
-    background: #00ff9d;
-    color: #000;
-    border: none;
-    padding: 12px 30px;
-    font-weight: bold;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: transform 0.1s, background 0.2s;
-  }
-  .load-btn:hover:enabled {
-    background: #00cc7e;
-  }
-  .load-btn:disabled {
-    opacity: 0.65;
-    cursor: not-allowed;
-  }
-  .load-btn:active:enabled {
-    transform: scale(0.98);
+    height: 34px;
+    padding: 0 22px;
+    font-size: 11px;
+    letter-spacing: 0.12em;
   }
 </style>

@@ -1,0 +1,414 @@
+/* ==========================================================================
+   MG-30 Tone Workbench — design tokens + shared primitives
+   A warm-graphite instrument panel: machined surfaces, engraved labels,
+   amber signal lamps. Everything else layers on top of these tokens.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces — warm graphite, four depths only */
+  --void: #070809;
+  --base: #0c0e0f;
+  --panel: #141718;
+  --panel-hi: #1b1f21;
+  --panel-lo: #0a0b0c;
+
+  /* Hairlines and rims */
+  --line: #272c2f;
+  --line-soft: #1e2224;
+  --line-strong: #3b4246;
+
+  /* Ink */
+  --ink: #e9e4da;
+  --ink-2: #a5a29a;
+  --ink-3: #8a8780;
+  --ink-inv: #100b03;
+
+  /* Accent — aged amber lamp, the only decorative colour */
+  --amber: #e5a03c;
+  --amber-hi: #ffc46b;
+  --amber-lo: #97641c;
+  --amber-wash: rgb(229 160 60 / 10%);
+  --amber-edge: rgb(229 160 60 / 45%);
+
+  /* Semantic lamps */
+  --led-on: #5cd39a;
+  --led-off: #464c50;
+  --danger: #e07168;
+  --danger-wash: rgb(224 113 104 / 10%);
+
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 7px;
+
+  --font-ui:
+    'Bahnschrift', 'DIN Alternate', 'Segoe UI Variable Display', 'Segoe UI', system-ui,
+    sans-serif;
+  --font-body: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
+
+  --shadow-pop: 0 18px 40px rgb(0 0 0 / 65%), 0 2px 6px rgb(0 0 0 / 45%);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--base);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+::selection {
+  background: rgb(229 160 60 / 28%);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Thin, self-effacing scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #32383c transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2c3236;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3d454a;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ==========================================================================
+   Typographic primitives
+   ========================================================================== */
+
+.eyebrow {
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Buttons — one shape, four weights
+   ========================================================================== */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: linear-gradient(#1d2224, #16191b);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    border-color 0.12s ease,
+    background 0.12s ease;
+}
+
+.btn:hover:enabled {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: linear-gradient(#242a2d, #1b1f21);
+}
+
+.btn:active:enabled {
+  transform: translateY(0.5px);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 45%);
+}
+
+.btn:disabled {
+  color: var(--ink-3);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn--primary {
+  color: var(--ink-inv);
+  border-color: #b57c22;
+  background: linear-gradient(#f6bd68, #dd972f);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 45%),
+    0 1px 2px rgb(0 0 0 / 55%);
+  font-weight: 700;
+}
+
+.btn--primary:hover:enabled {
+  color: var(--ink-inv);
+  border-color: #d29a37;
+  background: linear-gradient(#ffcd85, #eaa63c);
+}
+
+.btn--primary:disabled {
+  color: var(--ink-3);
+  border-color: var(--line);
+  background: linear-gradient(#1d2224, #16191b);
+  box-shadow: none;
+}
+
+.btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.btn--ghost:hover:enabled {
+  background: var(--panel-hi);
+  border-color: var(--line);
+}
+
+.btn--danger:hover:enabled {
+  color: var(--danger);
+  border-color: rgb(224 113 104 / 55%);
+  background: var(--danger-wash);
+}
+
+.btn--small {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+}
+
+/* ==========================================================================
+   Form controls
+   ========================================================================== */
+
+.ctl {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: var(--panel-lo);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 50%);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  outline: none;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+textarea.ctl {
+  height: auto;
+  padding: 8px 9px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.ctl::placeholder {
+  color: var(--ink-3);
+}
+
+.ctl:hover {
+  border-color: var(--line-strong);
+}
+
+.ctl:focus {
+  border-color: var(--amber-edge);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 50%),
+    0 0 0 2px var(--amber-wash);
+}
+
+select.ctl {
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 9 6'%3E%3Cpath d='M1 1l3.5 3.5L8 1' fill='none' stroke='%23a5a29a' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  cursor: pointer;
+}
+
+select.ctl option {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+/* Field wrapper: engraved label above a control */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.field > label {
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* A recessed instrument face, used for grouped content */
+.well {
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  background: linear-gradient(var(--panel), #111415);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+
+/* Status lamp dot, always aria-hidden */
+.led {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--led-off);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 60%);
+}
+
+.led--on {
+  background: var(--led-on);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 50%),
+    0 0 6px rgb(92 211 154 / 55%);
+}
+
+.led--amber {
+  background: var(--amber);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 50%),
+    0 0 6px rgb(229 160 60 / 50%);
+}
+
+.led--danger {
+  background: var(--danger);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 50%),
+    0 0 6px rgb(224 113 104 / 45%);
+}
+
+/* Range faders: a machined cap on a hairline track */
+input[type='range'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  border: 1px solid #2a3033;
+  background: linear-gradient(
+    90deg,
+    #8c5c18 0%,
+    var(--amber) var(--fill, 0%),
+    #15191b var(--fill, 0%),
+    #15191b 100%
+  );
+  box-shadow: inset 0 1px 1px rgb(0 0 0 / 50%);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 10px;
+  height: 15px;
+  margin-top: -7px;
+  border: 1px solid #7d5314;
+  border-radius: 2px;
+  background: linear-gradient(#f8c87e, #d9952e);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    0 1px 2px rgb(0 0 0 / 70%);
+}
+
+input[type='range']:focus-visible::-webkit-slider-thumb {
+  border-color: var(--amber-hi);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    0 0 0 3px var(--amber-wash);
+}
+
+input[type='range']::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: #161a1c;
+  border: 1px solid #2a3033;
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 9px;
+  height: 14px;
+  border: 1px solid #7d5314;
+  border-radius: 2px;
+  background: linear-gradient(#f8c87e, #d9952e);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

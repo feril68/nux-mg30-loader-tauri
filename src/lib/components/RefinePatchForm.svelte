@@ -33,104 +33,126 @@
   ]
 </script>
 
-<div class="field">
-  <label for="base-preset">Base Patch to Refine</label>
-  <select id="base-preset" bind:value={selectedBasePresetId} onchange={onSelectBasePreset}>
-    <option value="__last__">Active / Last Edited Patch ({activePresetName})</option>
-    {#each savedPresets as preset (preset.id)}
-      <option value={preset.id}>{preset.name}</option>
-    {/each}
-  </select>
-</div>
+<div class="refine-form">
+  <div class="field field--wide">
+    <label for="base-preset">Base Patch to Refine</label>
+    <select id="base-preset" class="ctl" bind:value={selectedBasePresetId} onchange={onSelectBasePreset}>
+      <option value="__last__">Active / Last Edited Patch ({activePresetName})</option>
+      {#each savedPresets as preset (preset.id)}
+        <option value={preset.id}>{preset.name}</option>
+      {/each}
+    </select>
+  </div>
 
-<div class="field">
-  <label for="refine-request">Refinement Prompt *</label>
-  <input
-    id="refine-request"
-    bind:value={refinementPrompt}
-    type="text"
-    placeholder="e.g. Make it brighter, add tape echo delay, swap amp to brit800..."
-  />
-  <div class="chip-row">
-    {#each QUICK_TWEAKS as tweak (tweak)}
-      <button type="button" class="tweak-chip" onclick={() => onApplyQuickTweak(tweak)}>
-        + {tweak}
-      </button>
-    {/each}
+  <div class="field field--wide">
+    <label for="refine-request">Refinement Prompt *</label>
+    <input
+      id="refine-request"
+      class="ctl"
+      bind:value={refinementPrompt}
+      type="text"
+      placeholder="e.g. Make it brighter, add tape echo delay, swap amp to brit800..."
+    />
+    <div class="chip-row">
+      {#each QUICK_TWEAKS as tweak (tweak)}
+        <button type="button" class="tweak-chip" onclick={() => onApplyQuickTweak(tweak)}>
+          {tweak}
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <div class="field field--wide field--grow">
+    <div class="field-head">
+      <label for="base-json">Current Config JSON</label>
+      <span class="json-state" class:is-valid={!!parsedBaseConfig}>
+        <span class="led" class:led--on={!!parsedBaseConfig} class:led--amber={!parsedBaseConfig} aria-hidden="true"></span>
+        {parsedBaseConfig ? 'Parsed' : 'Paste valid MG-30 JSON'}
+      </span>
+    </div>
+    <textarea
+      id="base-json"
+      class="ctl json-mini"
+      bind:value={baseConfigJson}
+      rows="6"
+      spellcheck="false"
+      placeholder="Paste an MG-30 JSON preset here or select one above..."
+    ></textarea>
   </div>
 </div>
 
-<div class="field field-textarea">
-  <label for="base-json">
-    Current Config JSON {parsedBaseConfig ? '✓ Valid' : '⚠ Paste valid MG-30 JSON'}
-  </label>
-  <textarea
-    id="base-json"
-    bind:value={baseConfigJson}
-    rows="6"
-    spellcheck="false"
-    class="json-mini"
-    placeholder="Paste an MG-30 JSON preset here or select one above..."
-  ></textarea>
-</div>
-
 <style>
-  .field {
+  .refine-form {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 12px;
   }
-  .field-textarea {
-    flex: 1;
-    min-height: 0;
-  }
-  label {
-    color: #d4d4d4;
-    font-size: 0.84rem;
-  }
-  input,
-  select,
-  textarea {
-    width: 100%;
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 10px 12px;
-    box-sizing: border-box;
-    outline: none;
-  }
-  textarea {
-    min-height: 76px;
-    resize: none;
+  .field--grow {
+    flex: 0 0 auto;
   }
   .json-mini {
-    font-family: 'Fira Code', monospace;
-    font-size: 12px;
-    flex: 1;
+    min-height: 168px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+    resize: vertical;
   }
-  input:focus,
-  select:focus,
-  textarea:focus {
-    border-color: #00ff9d;
+  .field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .field-head label {
+    font-family: var(--font-ui);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .json-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-ui);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--amber);
+  }
+  .json-state.is-valid {
+    color: var(--ink-3);
   }
   .chip-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 5px;
     margin-top: 2px;
   }
   .tweak-chip {
-    background: #191919;
-    color: #bdbdbd;
-    border: 1px solid #333;
-    border-radius: 999px;
-    padding: 4px 10px;
-    font-size: 0.72rem;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-1);
+    background: var(--panel-lo);
+    color: var(--ink-3);
+    font-family: var(--font-body);
+    font-size: 11px;
     cursor: pointer;
+    transition:
+      color 0.12s ease,
+      border-color 0.12s ease,
+      background 0.12s ease;
+  }
+  .tweak-chip::before {
+    content: '+ ';
+    color: var(--ink-3);
   }
   .tweak-chip:hover {
-    border-color: #00ff9d;
-    color: #00ff9d;
+    color: var(--ink);
+    border-color: var(--amber-edge);
+    background: var(--amber-wash);
   }
 </style>

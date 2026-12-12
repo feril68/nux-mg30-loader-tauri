@@ -2,6 +2,7 @@
   import { onMount, type Snippet } from 'svelte'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
+  import { MG30_MESSAGES } from '$lib/mg30/constants'
   import { mg30Store } from '$lib/mg30/mg30State.svelte'
 
   interface Props {
@@ -16,6 +17,37 @@
     mg30Store.appState === 'initializing' || mg30Store.appState === 'loading'
   )
 
+  // The daemon prefixes status strings with emoji; the lamps carry that
+  // meaning here, so text is shown without them.
+  const stripStatusMarks = (value: string) => value.replace(/^[^\p{L}\p{N}]+/u, '')
+
+  const passiveStatuses = new Set(
+    [MG30_MESSAGES.connected, MG30_MESSAGES.disconnected, MG30_MESSAGES.searching].map(
+      stripStatusMarks
+    )
+  )
+
+  let cleanStatus = $derived(stripStatusMarks(mg30Store.status))
+
+  // The header badge owns the connection state; everything else is shown in
+  // the activity strip below, in full, so no instruction gets truncated away.
+  let connectionLabel = $derived(
+    stripStatusMarks(
+      mg30Store.isConnected ? MG30_MESSAGES.connected : MG30_MESSAGES.disconnected
+    )
+  )
+
+  let noticeText = $derived(passiveStatuses.has(cleanStatus) ? '' : cleanStatus)
+  let noticeTone = $derived.by(() => {
+    const raw = mg30Store.status
+    if (/[❌⛔]/u.test(raw)) return 'error'
+    if (/⚠/u.test(raw)) return 'warning'
+    if (/[✅✨]/u.test(raw)) return 'success'
+    return 'info'
+  })
+  let dismissedStatus = $state('')
+  let isNoticeVisible = $derived(noticeText !== '' && dismissedStatus !== mg30Store.status)
+
   onMount(() => {
     void mg30Store.init()
   })
@@ -24,20 +56,31 @@
 <div class="app-wrapper">
   {#if isInitializingOrLoading}
     <div class="overlay">
-      <div class="loader-content">
-        <div class="spinner"></div>
-        <p class="status-text">{mg30Store.status}</p>
+      <div class="boot">
+        <div class="boot-mark" aria-hidden="true"><span>MG</span><span>30</span></div>
+        <p class="boot-title">NUX MG-30</p>
+        <p class="boot-status">{cleanStatus}</p>
+        <div class="boot-track" aria-hidden="true"><span></span></div>
         {#if mg30Store.appState === 'initializing'}
-          <p class="sub-text">Please ensure your NUX MG-30 is connected via USB.</p>
+          <p class="boot-hint">Connect the pedal over USB and switch it on.</p>
         {/if}
       </div>
     </div>
   {:else}
     <div class="container">
-      <header>
-        <h1>{title}</h1>
+      <header class="fascia">
+        <div class="brand">
+          <div class="mark" aria-hidden="true">
+            <span class="mark-mg">MG</span>
+            <span class="mark-30">30</span>
+          </div>
+          <div class="title-stack">
+            <h1>{title}</h1>
+            <span class="eyebrow">Tone workbench</span>
+          </div>
+        </div>
         <div class="header-right">
-          <nav class="nav-switch">
+          <nav class="nav-switch" aria-label="Sections">
             <button
               type="button"
               class="nav-link"
@@ -55,12 +98,45 @@
               AI Loader
             </button>
           </nav>
-          <div class="status-badge" class:connected={mg30Store.isConnected}>
-            {mg30Store.status}
+          <div
+            class="status-badge"
+            class:connected={mg30Store.isConnected}
+            title={cleanStatus}
+          >
+            <span class="led" class:led--on={mg30Store.isConnected} aria-hidden="true"></span>
+            <span class="status-text">{connectionLabel}</span>
           </div>
         </div>
       </header>
       <div class="content-body">
+        {#if isNoticeVisible}
+          <div
+            class="status-notice"
+            class:status-notice--success={noticeTone === 'success'}
+            class:status-notice--warning={noticeTone === 'warning'}
+            class:status-notice--error={noticeTone === 'error'}
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              class="led status-notice-led"
+              class:led--on={noticeTone === 'success'}
+              class:led--amber={noticeTone === 'warning' || noticeTone === 'info'}
+              class:led--danger={noticeTone === 'error'}
+              aria-hidden="true"
+            ></span>
+            <span class="status-notice-text">{noticeText}</span>
+            <button
+              type="button"
+              class="status-notice-close"
+              aria-label="Dismiss message"
+              title="Dismiss"
+              onclick={() => (dismissedStatus = mg30Store.status)}
+            >
+              ✕
+            </button>
+          </div>
+        {/if}
         {@render content()}
       </div>
       {#if footer}
@@ -73,124 +149,344 @@
 </div>
 
 <style>
-  :global(html),
-  :global(body) {
-    margin: 0 !important;
-    padding: 0 !important;
-    width: 100%;
-    height: 100%;
-    background-color: #121212;
-    color: white;
-    font-family: sans-serif;
-    overflow: hidden !important;
-  }
   .app-wrapper {
     width: 100%;
     height: 100%;
-    background-color: #121212;
     display: flex;
     flex-direction: column;
-    min-height: 0;
     overflow: hidden;
+    background:
+      radial-gradient(1100px 300px at 50% -180px, rgb(229 160 60 / 5%), transparent 72%),
+      var(--base);
   }
+
+  /* ---------- boot ---------- */
   .overlay {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 100%;
-    background: radial-gradient(circle, #1a1a1a 0%, #000000 100%);
+    flex: 1;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(700px 400px at 50% 40%, #131718, transparent 70%),
+      var(--void);
   }
-  .loader-content {
+  .boot {
+    width: min(320px, 80vw);
     text-align: center;
   }
-  .spinner {
-    width: 50px;
-    height: 50px;
-    border: 5px solid #333;
-    border-top: 5px solid #00ff9d;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
+  .boot-mark {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 54px;
+    height: 54px;
     margin: 0 auto 20px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-2);
+    background: linear-gradient(#1b2022, #121516);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 6%),
+      0 10px 24px rgb(0 0 0 / 55%);
+    font-family: var(--font-ui);
+    line-height: 1;
+    color: var(--amber);
   }
-  @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+  .boot-mark span:first-child {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
   }
+  .boot-mark span:last-child {
+    font-size: 8px;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    color: var(--ink-3);
+  }
+  .boot-title {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .boot-status {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .boot-track {
+    position: relative;
+    height: 2px;
+    margin: 20px auto 0;
+    width: 100%;
+    background: #1a1e20;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .boot-track span {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: 38%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, var(--amber), transparent);
+    animation: scan 1.4s ease-in-out infinite;
+  }
+  @keyframes scan {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(320%);
+    }
+  }
+  .boot-hint {
+    margin: 14px 0 0;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- shell ---------- */
   .container {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
-    width: 100%;
-    padding: 20px;
-    box-sizing: border-box;
   }
-  header {
+  .fascia {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    margin-bottom: 15px;
+    justify-content: space-between;
+    gap: 18px;
     flex-shrink: 0;
+    height: 58px;
+    padding: 0 clamp(16px, 2.2vw, 30px);
+    background: linear-gradient(#191d1f, #111415);
+    border-bottom: 1px solid #05060700;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 5%),
+      0 1px 0 #000,
+      0 8px 18px rgb(0 0 0 / 28%);
+    position: relative;
+    z-index: 5;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+  }
+  .mark {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-1);
+    background: linear-gradient(#1e2325, #141819);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 6%);
+    font-family: var(--font-ui);
+    line-height: 1;
+    color: var(--amber);
+  }
+  .mark-mg {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .mark-30 {
+    font-size: 7px;
+    letter-spacing: 0.26em;
+    text-indent: 0.26em;
+    color: var(--ink-3);
+  }
+  .title-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .title-stack .eyebrow {
+    font-size: 9px;
+    letter-spacing: 0.2em;
   }
   .header-right {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 14px;
+    min-width: 0;
   }
   .nav-switch {
     display: flex;
-    gap: 8px;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: var(--panel-lo);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 55%);
   }
   .nav-link {
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 4px;
-    padding: 5px 10px;
-    font-size: 0.8rem;
+    position: relative;
+    height: 24px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--ink-3);
+    font-family: var(--font-ui);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     cursor: pointer;
+    transition:
+      color 0.12s ease,
+      background 0.12s ease;
+  }
+  .nav-link:hover {
+    color: var(--ink-2);
   }
   .nav-link.active {
-    border-color: #00ff9d;
-    color: #00ff9d;
+    color: var(--ink);
+    background: linear-gradient(#242b2e, #1b2022);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 7%),
+      0 1px 2px rgb(0 0 0 / 50%);
   }
-  h1 {
-    font-size: 1.2rem;
-    letter-spacing: 2px;
-    color: #00ff9d;
-    margin: 0;
+  .nav-link.active::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 2px;
+    height: 1.5px;
+    border-radius: 2px;
+    background: var(--amber);
+    box-shadow: 0 0 6px rgb(229 160 60 / 45%);
   }
   .status-badge {
-    background: #1e1e1e;
-    padding: 5px 12px;
-    border-radius: 4px;
-    font-size: 0.85rem;
-    color: white;
-    border: 1px solid #333;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 26px;
+    flex: none;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-1);
+    background: var(--panel-lo);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 55%);
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .status-text {
+    white-space: nowrap;
   }
   .status-badge.connected {
-    border-color: #00ff9d;
-    color: #00ff9d;
+    color: var(--ink);
+    border-color: #2b3a33;
   }
+
+  /* Activity strip: the full message, wrapped, never clipped */
+  .status-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    flex-shrink: 0;
+    margin-bottom: 11px;
+    padding: 7px 4px 7px 10px;
+    border: 1px solid var(--line);
+    border-left: 2px solid var(--amber-lo);
+    border-radius: var(--r-1);
+    background: linear-gradient(#171b1d, #121516);
+    color: var(--ink-2);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .status-notice-led {
+    margin-top: 5px;
+  }
+  .status-notice-text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding-top: 1px;
+  }
+  .status-notice-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin-top: -1px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--r-1);
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 10px;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      color 0.12s ease,
+      background 0.12s ease,
+      border-color 0.12s ease;
+  }
+  .status-notice-close:hover {
+    color: var(--ink);
+    background: var(--panel-hi);
+    border-color: var(--line);
+  }
+  .status-notice--success {
+    border-left-color: var(--led-on);
+  }
+  .status-notice--warning {
+    border-left-color: var(--amber);
+  }
+  .status-notice--error {
+    border-left-color: var(--danger);
+  }
+
+  /* ---------- content ---------- */
   .content-body {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
-  }
-  .status-text {
-    color: white;
-    margin: 0;
-  }
-  .sub-text {
-    color: #666;
-    font-size: 0.8rem;
-    margin-top: 10px;
+    width: 100%;
+    max-width: 1400px;
+    margin-inline: auto;
+    padding: 14px clamp(16px, 2.2vw, 30px) 0;
   }
   footer {
-    margin-top: 15px;
-    text-align: right;
     flex-shrink: 0;
+    width: 100%;
+    max-width: 1400px;
+    margin-inline: auto;
+    padding: 12px clamp(16px, 2.2vw, 30px) 15px;
+    border-top: 1px solid var(--line-soft);
+    margin-top: 12px;
+    background: linear-gradient(rgb(255 255 255 / 1.5%), transparent);
   }
 </style>

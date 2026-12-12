@@ -192,8 +192,8 @@
         </div>
 
         {#if previousConfigBackup}
-          <button type="button" class="revert-btn" onclick={handleRevertPrevious}>
-            ↩ REVERT PREVIOUS
+          <button type="button" class="btn btn--small revert-btn" onclick={handleRevertPrevious}>
+            REVERT PREVIOUS
           </button>
         {/if}
       </div>
@@ -209,31 +209,44 @@
         onSave={persistSettings}
       />
 
-      {#if mode === 'create'}
-        <NewToneForm
-          bind:songName
-          bind:artistName
-          bind:instrumentName
-          bind:additionalInfo
-        />
-      {:else}
-        <RefinePatchForm
-          {savedPresets}
-          activePresetName={mg30Store.activePresetName}
-          bind:selectedBasePresetId
-          bind:refinementPrompt
-          bind:baseConfigJson
-          {parsedBaseConfig}
-          onSelectBasePreset={handleSelectBasePreset}
-          onApplyQuickTweak={applyQuickTweak}
-        />
-      {/if}
+      <section class="form-card">
+        <div class="card-head">
+          <span class="eyebrow">{mode === 'create' ? 'Tone brief' : 'Refinement brief'}</span>
+          <span class="card-hint">* required</span>
+        </div>
+        <div class="card-body">
+          {#if mode === 'create'}
+            <NewToneForm
+              bind:songName
+              bind:artistName
+              bind:instrumentName
+              bind:additionalInfo
+            />
+          {:else}
+            <RefinePatchForm
+              {savedPresets}
+              activePresetName={mg30Store.activePresetName}
+              bind:selectedBasePresetId
+              bind:refinementPrompt
+              bind:baseConfigJson
+              {parsedBaseConfig}
+              onSelectBasePreset={handleSelectBasePreset}
+              onApplyQuickTweak={applyQuickTweak}
+            />
+          {/if}
+        </div>
+        <p class="card-foot">
+          {mode === 'create'
+            ? 'Generating saves the patch to your library, sends it to the pedal, then opens its notes.'
+            : 'The prompt is applied to the base patch above: block order, models, and parameters can all change.'}
+        </p>
+      </section>
     </div>
   {/snippet}
 
   {#snippet footer()}
     <div class="footer-bar">
-      <button type="button" class="copy-prompt-btn" onclick={handleCopyWebChatPrompt}>
+      <button type="button" class="copy-prompt-btn btn" onclick={handleCopyWebChatPrompt}>
         {mode === 'refine' ? 'COPY REFINE PROMPT' : 'COPY PROMPT FOR WEB CHAT'}
       </button>
       <MG30FooterActions
@@ -251,50 +264,117 @@
   .form-container {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     flex: 1;
-    overflow: auto;
-    padding-right: 4px;
+    min-height: 0;
+    align-self: center;
+    width: 100%;
+    max-width: 880px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 2px;
   }
   .top-controls {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
   }
   .mode-tabs {
     display: flex;
-    gap: 8px;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: var(--panel-lo);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 55%);
+    width: fit-content;
   }
   .mode-tab {
-    background: #1e1e1e;
-    color: #9e9e9e;
-    border: 1px solid #333;
-    border-radius: 6px;
-    padding: 7px 14px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.6px;
+    position: relative;
+    height: 28px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--ink-3);
+    font-family: var(--font-ui);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     cursor: pointer;
+    transition:
+      color 0.12s ease,
+      background 0.12s ease;
+  }
+  .mode-tab:hover {
+    color: var(--ink-2);
   }
   .mode-tab.active {
-    background: #1a2420;
-    border-color: #00ff9d;
-    color: #00ff9d;
+    color: var(--ink);
+    background: linear-gradient(#242b2e, #1b2022);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 7%),
+      0 1px 2px rgb(0 0 0 / 50%);
+  }
+  .mode-tab.active::after {
+    content: '';
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 2px;
+    height: 1.5px;
+    border-radius: 2px;
+    background: var(--amber);
+    box-shadow: 0 0 6px rgb(229 160 60 / 45%);
   }
   .revert-btn {
-    background: #241e18;
-    color: #ffb84d;
-    border: 1px solid #ffb84d;
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    cursor: pointer;
+    color: var(--amber);
+    border-color: var(--amber-edge);
+    background: transparent;
   }
-  .revert-btn:hover {
-    background: #ffb84d;
-    color: #111;
+  .revert-btn:hover:enabled {
+    color: var(--ink-inv);
+    border-color: var(--amber);
+    background: var(--amber);
+  }
+  .form-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 0 0 auto;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: linear-gradient(var(--panel), #111415);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
+  }
+  .card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  .card-foot {
+    margin: 0;
+    padding-top: 11px;
+    border-top: 1px solid var(--line-soft);
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .card-hint {
+    font-family: var(--font-ui);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-3);
   }
   .footer-bar {
     display: flex;
@@ -304,20 +384,18 @@
     width: 100%;
   }
   .copy-prompt-btn {
-    background: #1a2420;
-    color: #00ff9d;
-    border: 1px solid #00ff9d;
-    border-radius: 6px;
-    padding: 10px 14px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background 0.15s ease, color 0.15s ease;
+    color: var(--ink-2);
+    border-color: var(--line);
   }
-  .copy-prompt-btn:hover {
-    background: #00ff9d;
-    color: #111;
+  .copy-prompt-btn:hover:enabled {
+    color: var(--amber);
+    border-color: var(--amber-edge);
+    background: var(--amber-wash);
+  }
+  @media (max-width: 760px) {
+    .footer-bar {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
   }
 </style>

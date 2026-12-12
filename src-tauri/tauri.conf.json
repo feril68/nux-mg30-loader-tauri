@@ -14,7 +14,9 @@
         "title": "NUX MG-30 Preset Loader",
         "width": 900,
         "height": 670,
-        "resizable": false
+        "minWidth": 880,
+        "minHeight": 620,
+        "resizable": true
       }
     ]
   },

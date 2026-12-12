@@ -26,135 +26,144 @@
   let isGeminiSelected = $derived(provider === 'gemini')
 </script>
 
-<div class="settings-section">
-  <button type="button" class="settings-header" onclick={onToggle}>
+<section class="settings-section" class:is-open={isOpen}>
+  <button type="button" class="settings-header" aria-expanded={isOpen} onclick={onToggle}>
     <span class="settings-title">AI SETTINGS</span>
-    <span class="settings-toggle">{isOpen ? '▲' : '▼'}</span>
+    <span class="settings-summary num">{isGeminiSelected ? geminiModel || 'gemini' : ollamaModel || 'ollama'}</span>
+    <svg class="settings-chevron" class:is-open={isOpen} viewBox="0 0 9 6" aria-hidden="true">
+      <path
+        d="M1 1l3.5 3.5L8 1"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.3"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
   </button>
 
   {#if isOpen}
     <div class="settings-content">
-      <div class="field">
-        <label for="provider">Provider</label>
-        <select id="provider" bind:value={provider}>
-          <option value="gemini">Gemini API</option>
-          <option value="ollama">Ollama (Local)</option>
-        </select>
+      <div class="settings-grid">
+        <div class="field">
+          <label for="provider">Provider</label>
+          <select id="provider" class="ctl" bind:value={provider}>
+            <option value="gemini">Gemini API</option>
+            <option value="ollama">Ollama (Local)</option>
+          </select>
+        </div>
+
+        {#if isGeminiSelected}
+          <div class="field">
+            <label for="gemini-key">Gemini API Key *</label>
+            <input
+              id="gemini-key"
+              class="ctl"
+              bind:value={geminiApiKey}
+              type="password"
+              placeholder="Paste your Gemini API key"
+            />
+          </div>
+          <div class="field">
+            <label for="gemini-model">Gemini Model</label>
+            <input
+              id="gemini-model"
+              class="ctl"
+              bind:value={geminiModel}
+              type="text"
+              placeholder="e.g. gemini-2.5-flash"
+            />
+          </div>
+        {:else}
+          <div class="field">
+            <label for="ollama-model">Ollama Model</label>
+            <input
+              id="ollama-model"
+              class="ctl"
+              bind:value={ollamaModel}
+              type="text"
+              placeholder="e.g. mg30-ai"
+            />
+          </div>
+        {/if}
       </div>
 
-      {#if isGeminiSelected}
-        <div class="field">
-          <label for="gemini-key">Gemini API Key *</label>
-          <input
-            id="gemini-key"
-            bind:value={geminiApiKey}
-            type="password"
-            placeholder="Paste your Gemini API key"
-          />
-        </div>
-        <div class="field">
-          <label for="gemini-model">Gemini Model</label>
-          <input
-            id="gemini-model"
-            bind:value={geminiModel}
-            type="text"
-            placeholder="e.g. gemini-2.5-flash"
-          />
-        </div>
-      {:else}
-        <div class="field">
-          <label for="ollama-model">Ollama Model</label>
-          <input
-            id="ollama-model"
-            bind:value={ollamaModel}
-            type="text"
-            placeholder="e.g. mg30-ai"
-          />
-        </div>
-      {/if}
-
       <div class="settings-actions">
-        <button type="button" class="save-btn" onclick={onSave}>SAVE SETTINGS</button>
+        <button type="button" class="btn btn--small" onclick={onSave}>SAVE SETTINGS</button>
         <span class="saved-note">{savedMessage || '\u00A0'}</span>
       </div>
     </div>
   {/if}
-</div>
+</section>
 
 <style>
   .settings-section {
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 10px 12px;
+    flex-shrink: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: linear-gradient(var(--panel), #111415);
+    overflow: hidden;
+  }
+  .settings-section.is-open {
+    border-color: #333a3e;
   }
   .settings-header {
-    width: 100%;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    height: 38px;
+    padding: 0 12px;
+    border: 0;
     background: transparent;
-    border: none;
-    padding: 0;
+    text-align: left;
     cursor: pointer;
   }
-  .settings-title {
-    color: #00ff9d;
-    font-size: 0.82rem;
-    font-weight: 700;
-    letter-spacing: 1px;
+  .settings-header:hover {
+    background: rgb(255 255 255 / 2%);
   }
-  .settings-toggle {
-    color: #8f8f8f;
-    font-size: 0.9rem;
+  .settings-title {
+    font-family: var(--font-ui);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+  .settings-summary {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+  .settings-chevron {
+    width: 9px;
+    height: 6px;
+    flex: none;
+    color: var(--ink-3);
+    transition: transform 0.15s ease;
+  }
+  .settings-chevron.is-open {
+    transform: rotate(180deg);
+    color: var(--amber);
   }
   .settings-content {
-    margin-top: 8px;
+    padding: 12px;
+    border-top: 1px solid var(--line-soft);
   }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  label {
-    color: #d4d4d4;
-    font-size: 0.84rem;
-  }
-  input,
-  select {
-    width: 100%;
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 10px 12px;
-    box-sizing: border-box;
-    outline: none;
-  }
-  input:focus,
-  select:focus {
-    border-color: #00ff9d;
+  .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    max-width: 780px;
   }
   .settings-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 12px;
-  }
-  .save-btn {
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 4px;
-    padding: 8px 12px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .save-btn:hover {
-    border-color: #00ff9d;
-    color: #00ff9d;
+    gap: 12px;
+    margin-top: 14px;
   }
   .saved-note {
-    color: #8f8f8f;
-    font-size: 0.8rem;
+    font-size: 11px;
+    color: var(--ink-3);
   }
 </style>

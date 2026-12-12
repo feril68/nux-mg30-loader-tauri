@@ -236,6 +236,10 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
     "Preview test",
   );
   await expect(page.locator(".live-state")).toContainText("PREVIEW");
+  await expect(page.locator(".live-state")).toContainText("LOAD TO DEVICE");
+  await expect(page.locator(".status-notice")).toContainText(
+    "Load to device to enable LIVE CC",
+  );
 
   await page.locator('[data-chain-block="amp"]').click();
   const slider = page.locator('.sliders-grid input[type="range"]').first();
@@ -326,7 +330,7 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
     (call) => call.command === "midi_send",
   ).length;
   await page.getByRole("button", { name: "RESET", exact: true }).click();
-  await expect(page.locator(".status-badge")).toContainText(
+  await expect(page.locator(".status-notice")).toContainText(
     'Reloaded "Preview test" to MG-30',
     { timeout: 20_000 },
   );

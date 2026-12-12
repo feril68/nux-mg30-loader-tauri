@@ -17,6 +17,14 @@
   $effect(() => {
     ctrl.syncActivePreset()
   })
+
+  let editorStats = $derived.by(() => {
+    const text = ctrl.jsonText ?? ''
+    const lines = text.length ? text.split('\n').length : 0
+    const bytes = new TextEncoder().encode(text).length
+    const size = bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} kB` : `${bytes} B`
+    return `${lines} ln · ${size}`
+  })
 </script>
 
 <MG30PageLayout title="MG-30 : JSON LOADER">
@@ -69,6 +77,15 @@
       />
     {/if}
     <div class="editor-container">
+      <div class="editor-bar">
+        <span class="eyebrow">Patch definition</span>
+        <div class="editor-bar-right">
+          <span class="editor-stats num">{editorStats}</span>
+          <button type="button" class="btn btn--small btn--ghost format-btn" onclick={() => ctrl.tryFormatEditorJson()}>
+            FORMAT
+          </button>
+        </div>
+      </div>
       <textarea
         bind:value={ctrl.jsonText}
         spellcheck="false"
@@ -76,6 +93,7 @@
         onpaste={(e) => ctrl.handlePaste(e)}
         onblur={() => ctrl.tryFormatEditorJson()}
         onkeydown={(e) => ctrl.handleEditorKeydown(e)}
+        aria-label="Patch JSON"
       ></textarea>
       <div class="editor-meta">
         <div
@@ -84,11 +102,11 @@
           class:is-error={ctrl.warningState.level === 'error'}
           class:is-warning={ctrl.warningState.level === 'warning'}
         >
-          {#if ctrl.warningState.level === 'error'}⛔ {/if}
-          {#if ctrl.warningState.level === 'warning'}⚠ {/if}
           {ctrl.warningState.message || '\u00A0'}
         </div>
-        <div class="editor-hint">Click block: sliders · Drag: reorder · Undo/Redo: Ctrl+Z/Y · Format: Ctrl+Shift+F</div>
+        <div class="editor-hint">
+          Click block: sliders · Drag: reorder · Undo/Redo: Ctrl+Z/Y · Format: Ctrl+Shift+F
+        </div>
       </div>
     </div>
   {/snippet}
@@ -110,52 +128,92 @@
     flex-direction: column;
     flex: 1;
     min-height: 0;
-    margin-bottom: 10px;
+    padding-bottom: 4px;
+  }
+  .editor-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px 6px;
+  }
+  .editor-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .editor-stats {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--ink-3);
+  }
+  .format-btn {
+    height: 20px;
+    padding: 0 7px;
+    font-size: 9px;
+    color: var(--ink-3);
   }
   .json-area {
     width: 100%;
     flex: 1;
     min-height: 0;
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 12px;
-    font-family: 'Fira Code', monospace;
-    font-size: 13px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: #090b0c;
+    box-shadow: inset 0 1px 5px rgb(0 0 0 / 45%);
+    color: #c9cecc;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.62;
+    tab-size: 2;
     resize: none;
-    box-sizing: border-box;
     outline: none;
+    caret-color: var(--amber);
+    transition: border-color 0.12s ease;
   }
   .json-area:focus {
-    border-color: #00ff9d;
+    border-color: var(--amber-edge);
   }
   .editor-meta {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 14px;
     margin-top: 6px;
-    min-height: 16px;
+    min-height: 15px;
   }
   .editor-hint {
-    font-size: 11px;
-    color: #8f8f8f;
+    font-family: var(--font-ui);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
     white-space: nowrap;
   }
   .editor-warning {
-    font-size: 11px;
-    color: #8f8f8f;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    color: var(--ink-3);
     visibility: hidden;
+    min-width: 0;
+  }
+  .editor-warning::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
   }
   .editor-warning.is-visible {
     visibility: visible;
   }
   .editor-warning.is-error {
-    color: #d4d4d4;
-    font-weight: 600;
+    color: var(--danger);
   }
   .editor-warning.is-warning {
-    color: #ffe600;
+    color: var(--amber);
   }
 </style>

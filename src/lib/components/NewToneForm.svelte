@@ -14,63 +14,60 @@
   }: Props = $props()
 </script>
 
-<div class="field">
-  <label for="song">Song Name *</label>
-  <input id="song" bind:value={songName} type="text" placeholder="e.g. Enter Sandman" />
-</div>
+<div class="tone-form">
+  <div class="field">
+    <label for="song">Song Name *</label>
+    <input id="song" class="ctl" bind:value={songName} type="text" placeholder="e.g. Enter Sandman" />
+  </div>
 
-<div class="field">
-  <label for="artist">Artist Name</label>
-  <input id="artist" bind:value={artistName} type="text" placeholder="e.g. Metallica" />
-</div>
+  <div class="field">
+    <label for="artist">Artist Name</label>
+    <input id="artist" class="ctl" bind:value={artistName} type="text" placeholder="e.g. Metallica" />
+  </div>
 
-<div class="field">
-  <label for="instrument">Instrument Name *</label>
-  <input id="instrument" bind:value={instrumentName} type="text" placeholder="e.g. Electric Guitar" />
-</div>
+  <div class="field field--wide">
+    <label for="instrument">Instrument Name *</label>
+    <input
+      id="instrument"
+      class="ctl"
+      bind:value={instrumentName}
+      type="text"
+      placeholder="e.g. Electric Guitar"
+    />
+  </div>
 
-<div class="field field-textarea">
-  <label for="notes">Additional Info</label>
-  <textarea
-    id="notes"
-    bind:value={additionalInfo}
-    rows="4"
-    spellcheck="false"
-    placeholder="Describe tone preference, pickup position, amp character, etc."
-  ></textarea>
+  <div class="field field--wide field--grow">
+    <label for="notes">Additional Info</label>
+    <textarea
+      id="notes"
+      class="ctl tone-notes"
+      bind:value={additionalInfo}
+      rows="4"
+      spellcheck="false"
+      placeholder="Describe tone preference, pickup position, amp character, etc."
+    ></textarea>
+  </div>
 </div>
 
 <style>
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+  .tone-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 14px;
   }
-  .field-textarea {
-    flex: 1;
+  .field--wide {
+    grid-column: 1 / -1;
+  }
+  .field--grow {
     min-height: 0;
   }
-  label {
-    color: #d4d4d4;
-    font-size: 0.84rem;
+  .tone-notes {
+    min-height: 88px;
+    resize: vertical;
   }
-  input,
-  textarea {
-    width: 100%;
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 8px;
-    padding: 10px 12px;
-    box-sizing: border-box;
-    outline: none;
-  }
-  textarea {
-    min-height: 76px;
-    resize: none;
-  }
-  input:focus,
-  textarea:focus {
-    border-color: #00ff9d;
+  @media (max-width: 700px) {
+    .tone-form {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

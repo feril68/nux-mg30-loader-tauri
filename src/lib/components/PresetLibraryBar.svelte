@@ -107,6 +107,8 @@
     }
     input.value = ''
   }
+
+  let rowIndex = $derived(savedPresets.map((_, index) => String(index + 1).padStart(2, '0')))
 </script>
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
@@ -123,51 +125,41 @@
         disabled={disabledSelect}
         onclick={() => (isPresetMenuOpen = !isPresetMenuOpen)}
       >
-        <span class="trigger-label">PRESET</span>
+        <span class="trigger-label">PATCH</span>
         <span class="selected-preset" title={selectedPresetName}>{selectedPresetName}</span>
-        <span class="dropdown-chevron" aria-hidden="true">{isPresetMenuOpen ? '▲' : '▼'}</span>
+        <svg
+          class="dropdown-chevron"
+          class:is-open={isPresetMenuOpen}
+          viewBox="0 0 9 6"
+          aria-hidden="true"
+        >
+          <path
+            d="M1 1l3.5 3.5L8 1"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
       </button>
 
       {#if isPresetMenuOpen}
         <div class="preset-menu" id="preset-menu">
           <div class="preset-menu-heading">
-            <strong>Choose a preset</strong>
-            <span>Preview or load it to continue</span>
+            <span class="eyebrow">Patch library</span>
+            <span class="menu-count num">{String(savedPresets.length).padStart(2, '0')}</span>
           </div>
           <div class="preset-menu-row" class:selected={selectedPresetId === ''} data-preset-id="default">
+            <span class="preset-index num">00</span>
             <span class="preset-name">Default preset</span>
-            <button
-              type="button"
-              class="preset-action"
-              disabled={disableActions}
-              aria-label="Preview default preset"
-              onclick={() => previewPreset('')}
-            >
-              PREVIEW
-            </button>
-            <button
-              type="button"
-              class="preset-action primary"
-              disabled={disableActions || disableLoad}
-              aria-label="Load default preset"
-              onclick={() => loadPreset('')}
-            >
-              LOAD
-            </button>
-          </div>
-          {#each savedPresets as preset (preset.id)}
-            <div
-              class="preset-menu-row"
-              class:selected={selectedPresetId === preset.id}
-              data-preset-id={preset.id}
-            >
-              <span class="preset-name">{preset.name}</span>
+            <div class="preset-actions">
               <button
                 type="button"
                 class="preset-action"
                 disabled={disableActions}
-                aria-label={`Preview ${preset.name}`}
-                onclick={() => previewPreset(preset.id)}
+                aria-label="Preview default preset"
+                onclick={() => previewPreset('')}
               >
                 PREVIEW
               </button>
@@ -175,20 +167,50 @@
                 type="button"
                 class="preset-action primary"
                 disabled={disableActions || disableLoad}
-                aria-label={`Load ${preset.name}`}
-                onclick={() => loadPreset(preset.id)}
+                aria-label="Load default preset"
+                onclick={() => loadPreset('')}
               >
                 LOAD
               </button>
-              <button
-                type="button"
-                class="preset-action danger"
-                disabled={disableActions}
-                aria-label={`Delete ${preset.name}`}
-                onclick={() => deletePreset(preset.id)}
-              >
-                DELETE
-              </button>
+            </div>
+          </div>
+          {#each savedPresets as preset, index (preset.id)}
+            <div
+              class="preset-menu-row"
+              class:selected={selectedPresetId === preset.id}
+              data-preset-id={preset.id}
+            >
+              <span class="preset-index num">{rowIndex[index]}</span>
+              <span class="preset-name">{preset.name}</span>
+              <div class="preset-actions">
+                <button
+                  type="button"
+                  class="preset-action"
+                  disabled={disableActions}
+                  aria-label={`Preview ${preset.name}`}
+                  onclick={() => previewPreset(preset.id)}
+                >
+                  PREVIEW
+                </button>
+                <button
+                  type="button"
+                  class="preset-action primary"
+                  disabled={disableActions || disableLoad}
+                  aria-label={`Load ${preset.name}`}
+                  onclick={() => loadPreset(preset.id)}
+                >
+                  LOAD
+                </button>
+                <button
+                  type="button"
+                  class="preset-action danger"
+                  disabled={disableActions}
+                  aria-label={`Delete ${preset.name}`}
+                  onclick={() => deletePreset(preset.id)}
+                >
+                  DELETE
+                </button>
+              </div>
             </div>
           {:else}
             <p class="empty-preset-list">No saved presets yet.</p>
@@ -196,8 +218,29 @@
         </div>
       {/if}
     </div>
-    <span class="live-state" class:enabled={isConnected && isLiveCCEnabled}>
-      {!isConnected ? 'OFFLINE' : isLiveCCEnabled ? 'LIVE CC ENABLED' : 'PREVIEW · LIVE CC OFF'}
+
+    <span
+      class="live-state"
+      class:enabled={isConnected && isLiveCCEnabled}
+      class:action-needed={isConnected && !isLiveCCEnabled}
+      title={!isConnected
+        ? 'The MG-30 is not connected over USB.'
+        : isLiveCCEnabled
+          ? 'Live CC is active: edits are sent to the pedal as you make them.'
+          : 'Preview only: load this patch to the device to enable Live CC control.'}
+    >
+      <span
+        class="led"
+        class:led--on={isConnected && isLiveCCEnabled}
+        class:led--amber={isConnected && !isLiveCCEnabled}
+        class:led--danger={!isConnected}
+        aria-hidden="true"
+      ></span>
+      {!isConnected
+        ? 'OFFLINE'
+        : isLiveCCEnabled
+          ? 'LIVE CC ENABLED'
+          : 'PREVIEW · LOAD TO DEVICE FOR LIVE CC'}
     </span>
   </div>
 
@@ -207,36 +250,57 @@
       oninput={(e) => onNameInput((e.target as HTMLInputElement).value)}
       type="text"
       placeholder="Preset name..."
-      class="lib-input"
+      class="ctl lib-input"
+      aria-label="Preset name"
     />
 
-    <button type="button" class="lib-btn" disabled={disableSave} onclick={onSave}>SAVE</button>
-    <button type="button" class="lib-btn" onclick={() => fileInputRef?.click()}>IMPORT</button>
-    <button type="button" class="lib-btn" disabled={disableExport} onclick={onExport}>EXPORT</button>
+    <div class="tool-group">
+      <button type="button" class="btn btn--small lib-btn" disabled={disableSave} onclick={onSave}>
+        SAVE
+      </button>
+      <button
+        type="button"
+        class="btn btn--small lib-btn"
+        onclick={() => fileInputRef?.click()}
+      >
+        IMPORT
+      </button>
+      <button
+        type="button"
+        class="btn btn--small lib-btn"
+        disabled={disableExport}
+        onclick={onExport}
+      >
+        EXPORT
+      </button>
+    </div>
 
-    <span class="toolbar-divider"></span>
+    <span class="rule" aria-hidden="true"></span>
+
+    <div class="tool-group">
+      <button
+        type="button"
+        class="btn btn--small lib-btn"
+        disabled={!canUndo}
+        onclick={onUndo}
+        title="Undo (Ctrl/Cmd + Z)"
+      >
+        UNDO
+      </button>
+      <button
+        type="button"
+        class="btn btn--small lib-btn"
+        disabled={!canRedo}
+        onclick={onRedo}
+        title="Redo (Ctrl/Cmd + Y)"
+      >
+        REDO
+      </button>
+    </div>
 
     <button
       type="button"
-      class="lib-btn"
-      disabled={!canUndo}
-      onclick={onUndo}
-      title="Undo (Ctrl/Cmd + Z)"
-    >
-      UNDO
-    </button>
-    <button
-      type="button"
-      class="lib-btn"
-      disabled={!canRedo}
-      onclick={onRedo}
-      title="Redo (Ctrl/Cmd + Y)"
-    >
-      REDO
-    </button>
-    <button
-      type="button"
-      class="lib-btn danger"
+      class="btn btn--small btn--danger lib-btn lib-btn--reset"
       disabled={!canReset || disableActions}
       onclick={onReset}
       title="Restore the editor's preset baseline and reload it to the device"
@@ -258,23 +322,20 @@
   .library-bar {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    margin-bottom: 8px;
+    gap: 7px;
+    flex-shrink: 0;
+    margin-bottom: 11px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: linear-gradient(var(--panel), #111415);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
   }
-  .preset-row,
-  .library-tools {
+  .preset-row {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 10px;
     min-width: 0;
-  }
-  .live-state {
-    color: #8f8f8f;
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    white-space: nowrap;
   }
   .preset-dropdown {
     position: relative;
@@ -284,191 +345,240 @@
   .preset-dropdown-trigger {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 11px;
     width: 100%;
-    min-height: 34px;
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 5px;
-    padding: 6px 10px;
+    height: 34px;
+    padding: 0 11px 0 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-1);
+    background: var(--panel-lo);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 55%);
     text-align: left;
     cursor: pointer;
+    transition: border-color 0.12s ease;
   }
-  .preset-dropdown-trigger:hover:enabled,
+  .preset-dropdown-trigger:hover:enabled {
+    border-color: var(--line-strong);
+  }
   .preset-dropdown-trigger[aria-expanded='true'] {
-    border-color: #00ff9d;
+    border-color: var(--amber-edge);
   }
   .preset-dropdown-trigger:disabled {
-    opacity: 0.55;
+    opacity: 0.45;
     cursor: not-allowed;
   }
   .trigger-label {
-    color: #00ff9d;
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.8px;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 10px;
+    border-right: 1px solid var(--line);
+    border-radius: 2px 0 0 2px;
+    background: linear-gradient(#1c2123, #141819);
+    color: var(--ink-3);
+    font-family: var(--font-ui);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
   }
   .selected-preset {
-    color: #d4d4d4;
-    font-size: 0.78rem;
+    flex: 1;
+    min-width: 0;
+    color: var(--ink);
+    font-size: 13px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 70px;
-    flex: 1;
   }
   .dropdown-chevron {
-    color: #8f8f8f;
-    font-size: 0.65rem;
+    width: 9px;
+    height: 6px;
+    flex: none;
+    color: var(--ink-3);
+    transition: transform 0.15s ease;
   }
+  .dropdown-chevron.is-open {
+    transform: rotate(180deg);
+    color: var(--amber);
+  }
+
   .preset-menu {
     position: absolute;
     z-index: 20;
-    top: calc(100% + 5px);
+    top: calc(100% + 6px);
     left: 0;
-    width: min(680px, calc(100vw - 48px));
-    max-height: min(60vh, 430px);
+    width: min(100%, 720px);
+    max-height: min(58vh, 420px);
     overflow: auto;
-    background: #151817;
-    border: 1px solid #365044;
-    border-radius: 7px;
-    box-shadow: 0 12px 30px rgb(0 0 0 / 55%);
-    padding: 6px;
+    border: 1px solid #333a3e;
+    border-radius: var(--r-2);
+    background: #121516;
+    box-shadow: var(--shadow-pop);
   }
   .preset-menu-heading {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 8px 10px 10px;
-    border-bottom: 1px solid #2a332f;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line-soft);
+    position: sticky;
+    top: 0;
+    background: #121516;
   }
-  .preset-menu-heading strong {
-    color: #00ff9d;
-    font-size: 0.78rem;
-  }
-  .preset-menu-heading span {
-    color: #8f8f8f;
-    font-size: 0.68rem;
+  .menu-count {
+    font-size: 9.5px;
+    color: var(--ink-3);
   }
   .preset-menu-row {
     display: grid;
-    grid-template-columns: minmax(100px, 1fr) auto auto auto;
+    grid-template-columns: 22px minmax(80px, 1fr) auto;
     align-items: center;
-    gap: 7px;
-    padding: 6px;
-    border-bottom: 1px solid #242b28;
+    gap: 10px;
+    padding: 5px 10px 5px 10px;
+    border-bottom: 1px solid var(--line-soft);
+    border-left: 2px solid transparent;
   }
   .preset-menu-row:last-child {
     border-bottom: 0;
   }
+  .preset-menu-row:hover {
+    background: #171b1d;
+  }
   .preset-menu-row.selected {
-    background: #1b2621;
+    border-left-color: var(--amber);
+    background: #191712;
+  }
+  .preset-index {
+    font-size: 9.5px;
+    color: var(--ink-3);
+  }
+  .preset-menu-row.selected .preset-index {
+    color: var(--amber);
   }
   .preset-name {
-    color: #dedede;
+    color: var(--ink-2);
+    font-size: 12.5px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.76rem;
+  }
+  .preset-menu-row:hover .preset-name,
+  .preset-menu-row.selected .preset-name {
+    color: var(--ink);
+  }
+  .preset-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
   .preset-action {
-    min-width: 66px;
-    background: #202422;
-    color: #d4d4d4;
-    border: 1px solid #3a4540;
-    border-radius: 4px;
-    padding: 6px 8px;
-    font-size: 0.62rem;
-    font-weight: 800;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: var(--r-1);
+    background: transparent;
+    color: var(--ink-3);
+    font-family: var(--font-ui);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     cursor: pointer;
+    transition:
+      color 0.12s ease,
+      background 0.12s ease,
+      border-color 0.12s ease;
   }
   .preset-action:hover:enabled {
-    border-color: #00ff9d;
-    color: #00ff9d;
+    color: var(--ink);
+    background: var(--panel-hi);
+    border-color: var(--line);
   }
   .preset-action.primary {
-    border-color: #00ff9d;
-    color: #00ff9d;
+    color: var(--amber);
+    border-color: rgb(229 160 60 / 30%);
   }
   .preset-action.primary:hover:enabled {
-    background: #00ff9d;
-    color: #111;
+    background: var(--amber);
+    border-color: var(--amber);
+    color: var(--ink-inv);
   }
   .preset-action.danger:hover:enabled {
-    border-color: #ff5555;
-    color: #ff5555;
+    color: var(--danger);
+    border-color: rgb(224 113 104 / 45%);
+    background: var(--danger-wash);
   }
   .preset-action:disabled {
-    opacity: 0.45;
+    opacity: 0.4;
     cursor: not-allowed;
   }
   .empty-preset-list {
     margin: 0;
-    padding: 14px 10px;
-    color: #8f8f8f;
-    font-size: 0.75rem;
+    padding: 16px 12px;
+    color: var(--ink-3);
+    font-size: 12px;
   }
-  .live-state.enabled {
-    color: #00ff9d;
-  }
-  .lib-input {
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 4px;
-    padding: 6px 8px;
-    font-size: 0.8rem;
-    outline: none;
-  }
-  .lib-input {
-    flex: 1;
-    min-width: 110px;
-  }
-  .lib-input:focus {
-    border-color: #00ff9d;
-  }
-  .toolbar-divider {
-    width: 1px;
-    height: 18px;
-    background: #333;
-    margin: 0 2px;
-  }
-  .lib-btn {
-    background: #1e1e1e;
-    color: #d4d4d4;
-    border: 1px solid #333;
-    border-radius: 4px;
-    padding: 6px 8px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    cursor: pointer;
+
+  .live-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 24px;
+    padding: 0 10px;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel-lo);
+    color: var(--ink-3);
+    font-family: var(--font-ui);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
     white-space: nowrap;
   }
-  .lib-btn:hover:enabled {
-    border-color: #00ff9d;
-    color: #00ff9d;
+  .live-state.enabled {
+    color: var(--ink-2);
+    border-color: #2b3a33;
   }
-  .lib-btn.danger:hover:enabled {
-    border-color: #ff5555;
-    color: #ff5555;
+  .live-state.action-needed {
+    color: var(--ink-2);
+    border-color: rgb(229 160 60 / 38%);
   }
-  .lib-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
+
+  .library-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
-  @media (max-width: 900px) {
-    .preset-row,
+  .lib-input {
+    flex: 1 1 160px;
+    min-width: 110px;
+    height: 28px;
+  }
+  .tool-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+  .rule {
+    width: 1px;
+    height: 18px;
+    flex: none;
+    background: var(--line);
+  }
+  .lib-btn--reset {
+    margin-left: auto;
+  }
+  @media (max-width: 960px) {
     .library-tools {
       flex-wrap: wrap;
     }
-    .preset-menu-row {
-      grid-template-columns: minmax(80px, 1fr) auto auto auto;
-      gap: 4px;
-    }
-    .selected-preset {
-      flex-basis: 100px;
+    .lib-btn--reset {
+      margin-left: 0;
     }
   }
 </style>

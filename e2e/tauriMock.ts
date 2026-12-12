@@ -43,6 +43,22 @@ export async function installTauriMock(page: Page): Promise<void> {
               localStorage.setItem(LIBRARY_FILE_KEY, content);
               return undefined;
             }
+            case "secret_get": {
+              const account = String((args as { account?: string } | undefined)?.account ?? "");
+              return localStorage.getItem(`__e2e_keyring:${account}`);
+            }
+            case "secret_set": {
+              const payload = args as { account?: string; value?: string } | undefined;
+              localStorage.setItem(`__e2e_keyring:${payload?.account ?? ""}`, payload?.value ?? "");
+              return undefined;
+            }
+            case "secret_delete": {
+              const account = String((args as { account?: string } | undefined)?.account ?? "");
+              localStorage.removeItem(`__e2e_keyring:${account}`);
+              return undefined;
+            }
+            case "open_external_link":
+              return undefined;
             case "save_preset_file": {
               const payload = args as { filename?: string; content?: string } | undefined;
               const path = `C:/Users/e2e/Downloads/${payload?.filename ?? "export.json"}`;

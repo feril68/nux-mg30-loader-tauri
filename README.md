@@ -148,12 +148,25 @@ every preset to `mg30-preset-library.json` in your Downloads folder. **RESTORE**
 merges such a file back in, keeping the newer copy of any preset that exists on
 both sides.
 
-AI settings, generated JSON, and additional information are stored in the app's
-local web storage. The Gemini API key is stored there by the app and is not
-encrypted by the app; do not share the app profile or include secrets in source
-control. Prompts sent through Gemini go to Google's service; Ollama requests go
-to the local Ollama service. **COPY PROMPT FOR WEB
-CHAT** only prepares a prompt for you to paste into a service of your choice.
+## Security notes
+
+- **API key** — the Gemini key is kept in the operating system's credential
+  store (Windows Credential Manager) under the account `gemini-api-key`; it is
+  not written to web storage. A key stored by an older version is moved into the
+  credential store on first launch. If the credential store is unavailable the
+  key falls back to web storage and the app says so.
+- **Content Security Policy** — the webview runs with a CSP that allows only
+  same-origin resources plus the Tauri IPC endpoints; remote scripts, frames,
+  objects and form posts are blocked. `style-src` and `script-src` also allow
+  inline code because SvelteKit's SPA bootstrap and the fader fills need it.
+- **External links** — links in generated patch notes open in your browser
+  through a native command that accepts `http`/`https` only, so the app window
+  never navigates away from the editor.
+- **Everything else** (AI settings apart from the key, generated JSON, patch
+  notes) is stored in the app's local web storage. Prompts sent through Gemini
+  go to Google's service; Ollama requests go to the local Ollama service.
+  **COPY PROMPT FOR WEB CHAT** only prepares a prompt for you to paste into a
+  service of your choice.
 
 ## Preset JSON
 

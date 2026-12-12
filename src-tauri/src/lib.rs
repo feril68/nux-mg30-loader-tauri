@@ -1,6 +1,8 @@
 mod ai;
+mod links;
 mod midi;
 mod presets;
+mod secrets;
 
 use midi::MidiState;
 use std::sync::Mutex;
@@ -39,6 +41,10 @@ pub fn run() {
             ai::get_chat_reasoning_template,
             presets::preset_library_load,
             presets::preset_library_save,
+            secrets::secret_get,
+            secrets::secret_set,
+            secrets::secret_delete,
+            links::open_external_link,
             save_preset_file
         ])
         .run(tauri::generate_context!())

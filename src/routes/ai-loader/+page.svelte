@@ -77,7 +77,7 @@
   onMount(() => {
     void (async () => {
       try {
-        const settings = loadAISettings();
+        const { settings } = await loadAISettings();
         provider = settings.provider;
         geminiApiKey = settings.geminiApiKey;
         geminiModel = settings.geminiModel;
@@ -107,19 +107,24 @@
     refinementPrompt = appendQuickTweak(refinementPrompt, tweak);
   }
 
-  function persistSettings() {
+  async function persistSettings() {
     const fallback = getDefaultAISettings();
-    const saved = saveAISettings({
+    const saved = await saveAISettings({
       provider,
       geminiApiKey: geminiApiKey.trim(),
       geminiModel: geminiModel.trim() || fallback.geminiModel,
       ollamaModel: ollamaModel.trim() || fallback.ollamaModel,
     });
-    provider = saved.provider;
-    geminiApiKey = saved.geminiApiKey;
-    geminiModel = saved.geminiModel;
-    ollamaModel = saved.ollamaModel;
+    provider = saved.settings.provider;
+    geminiApiKey = saved.settings.geminiApiKey;
+    geminiModel = saved.settings.geminiModel;
+    ollamaModel = saved.settings.ollamaModel;
     settingsSavedMessage = "Settings saved";
+
+    if (saved.warning) {
+      mg30Store.notify("warning", saved.warning);
+      return;
+    }
     mg30Store.notify("success", "AI settings saved");
   }
 
@@ -132,7 +137,7 @@
 
   async function handleGenerateAndLoad() {
     if (canPersistBeforeRun()) {
-      persistSettings();
+      await persistSettings();
     }
     const result = await runAiGenerateAndLoadWorkflow(currentWorkflowParams());
     if (result.savedPresets) savedPresets = result.savedPresets;
@@ -216,7 +221,7 @@
         bind:ollamaModel
         savedMessage={settingsSavedMessage}
         onToggle={() => (isSettingsOpen = !isSettingsOpen)}
-        onSave={persistSettings}
+        onSave={() => void persistSettings()}
       />
 
       <section class="form-card">

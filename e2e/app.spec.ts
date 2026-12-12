@@ -545,3 +545,48 @@ test("backs up the library and restores a backup file", async ({ page }) => {
   await expect(page.getByTestId("activity-notice")).toContainText("Restored 1 new");
   await expect(page.getByTestId("preset-row").filter({ hasText: "Restored patch" })).toBeVisible();
 });
+
+test("keeps the Gemini API key in the system keychain, not in local storage", async ({ page }) => {
+  await page.goto("/ai-loader");
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
+
+  await page.getByRole("button", { name: "AI SETTINGS" }).click();
+  await page.getByLabel("Gemini API Key *").fill("sk-e2e-secret");
+  await page.getByRole("button", { name: "SAVE SETTINGS" }).click();
+  await expect(page.getByTestId("activity-notice")).toContainText("AI settings saved");
+
+  const storedSettings = await page.evaluate(() => localStorage.getItem("mg30_ai_settings"));
+  expect(storedSettings).not.toContain("sk-e2e-secret");
+  expect(await page.evaluate(() => localStorage.getItem("__e2e_keyring:gemini-api-key"))).toBe(
+    "sk-e2e-secret",
+  );
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
+  await page.getByRole("button", { name: "AI SETTINGS" }).click();
+  await expect(page.getByLabel("Gemini API Key *")).toHaveValue("sk-e2e-secret");
+});
+
+test("opens note links in the browser instead of navigating the app", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mg30_ai_additional_info",
+      "### Links\n\nRead the [amp spec](https://example.com/spec) for details.",
+    );
+  });
+
+  await page.goto("/ai-info");
+  await expect(page.getByRole("heading", { name: "MG-30 : AI ADDITIONAL INFO" })).toBeVisible();
+
+  const link = page.getByTestId("patch-notes").getByRole("link", { name: "amp spec" });
+  await link.click();
+
+  await expect
+    .poll(async () =>
+      (await getTauriCalls(page)).some((call) => call.command === "open_external_link"),
+    )
+    .toBe(true);
+  const call = (await getTauriCalls(page)).find((entry) => entry.command === "open_external_link");
+  expect(call?.args).toEqual({ url: "https://example.com/spec" });
+  await expect(page).toHaveURL(/\/ai-info$/);
+});

@@ -5,6 +5,8 @@
   import MG30PageLayout from "$lib/components/MG30PageLayout.svelte";
   import { loadAdditionalInfo, loadGeneratedJsonOutput } from "$lib/ai/storage";
   import { renderMarkdown } from "$lib/ai/renderMarkdown";
+  import { isExternalLink, openExternalLink } from "$lib/links";
+  import { mg30Store } from "$lib/mg30/mg30State.svelte";
 
   let additionalInfo = $state("");
   let renderedAdditionalInfo = $state("");
@@ -17,6 +19,27 @@
     renderedAdditionalInfo = renderMarkdown(additionalInfo || "No additionalInfo found.");
     generatedJsonOutput = loadGeneratedJsonOutput();
   });
+
+  // Notes are model output: a link must open in the user's browser instead of
+  // navigating the app away from its own state. Delegating from the document
+  // keeps the notes container non-interactive, and anchors already handle Enter.
+  async function handleLinkClick(event: MouseEvent) {
+    const anchor = (event.target as Element | null)?.closest?.("a");
+    if (!anchor || !anchor.closest('[data-testid="patch-notes"]')) return;
+
+    const href = anchor.getAttribute("href");
+    if (!isExternalLink(href)) return;
+
+    event.preventDefault();
+    try {
+      await openExternalLink(href as string);
+    } catch (error) {
+      mg30Store.notify(
+        "error",
+        `Could not open that link: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
 
   async function copyJsonOutput() {
     const content = generatedJsonOutput.trim();
@@ -32,6 +55,8 @@
     }
   }
 </script>
+
+<svelte:document onclick={handleLinkClick} />
 
 <MG30PageLayout title="MG-30 : AI ADDITIONAL INFO">
   {#snippet content()}

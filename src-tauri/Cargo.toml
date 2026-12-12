@@ -24,6 +24,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 midir = "0.11.2"
 reqwest = { version = "0.13.5", features = ["json"] }
+opener = "0.8"
+
+# The system keychain is only used where a native build ships.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+keyring = "3"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

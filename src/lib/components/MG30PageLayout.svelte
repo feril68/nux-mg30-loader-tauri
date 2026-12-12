@@ -13,10 +13,6 @@
 
   let { title, content, footer }: Props = $props()
 
-  let isInitializingOrLoading = $derived(
-    mg30Store.appState === 'initializing' || mg30Store.appState === 'loading'
-  )
-
   // The daemon prefixes status strings with emoji; the lamps carry that
   // meaning here, so text is shown without them.
   const stripStatusMarks = (value: string) => value.replace(/^[^\p{L}\p{N}]+/u, '')
@@ -38,6 +34,12 @@
   )
 
   let noticeText = $derived(passiveStatuses.has(cleanStatus) ? '' : cleanStatus)
+  let isLoading = $derived(mg30Store.appState === 'loading')
+  // While a device operation runs, always show progress, even if the current
+  // status string still describes the connection.
+  let visibleNoticeText = $derived(
+    noticeText || (isLoading ? 'Working on the MG-30…' : '')
+  )
   let noticeTone = $derived.by(() => {
     const raw = mg30Store.status
     if (/[❌⛔]/u.test(raw)) return 'error'
@@ -46,15 +48,31 @@
     return 'info'
   })
   let dismissedStatus = $state('')
-  let isNoticeVisible = $derived(noticeText !== '' && dismissedStatus !== mg30Store.status)
+  let isNoticeVisible = $derived(
+    visibleNoticeText !== '' && dismissedStatus !== mg30Store.status
+  )
+
+  // The full-screen overlay is only for the very first device search. Once we
+  // know whether a pedal is attached, the app shell stays mounted: editing,
+  // presets and file import/export all work offline, and a disconnected badge
+  // plus banner explains that device actions are unavailable.
+  let hasBootResolved = $state(false)
+  let showBootOverlay = $derived(
+    !hasBootResolved && mg30Store.appState === 'initializing'
+  )
 
   onMount(() => {
-    void mg30Store.init()
+    void mg30Store
+      .init()
+      .catch(() => undefined)
+      .finally(() => {
+        hasBootResolved = true
+      })
   })
 </script>
 
 <div class="app-wrapper">
-  {#if isInitializingOrLoading}
+  {#if showBootOverlay}
     <div class="overlay">
       <div class="boot">
         <div class="boot-mark" aria-hidden="true"><span>MG</span><span>30</span></div>
@@ -109,6 +127,16 @@
         </div>
       </header>
       <div class="content-body">
+        {#if !mg30Store.isConnected}
+          <div class="device-banner" role="status">
+            <span class="led led--amber" aria-hidden="true"></span>
+            <span class="device-banner-text">
+              <strong>MG-30 not connected.</strong>
+              Plug the pedal in over USB — it is picked up automatically. You can keep editing,
+              saving, importing and exporting patches meanwhile.
+            </span>
+          </div>
+        {/if}
         {#if isNoticeVisible}
           <div
             class="status-notice"
@@ -125,16 +153,21 @@
               class:led--danger={noticeTone === 'error'}
               aria-hidden="true"
             ></span>
-            <span class="status-notice-text">{noticeText}</span>
-            <button
-              type="button"
-              class="status-notice-close"
-              aria-label="Dismiss message"
-              title="Dismiss"
-              onclick={() => (dismissedStatus = mg30Store.status)}
-            >
-              ✕
-            </button>
+            <span class="status-notice-text">{visibleNoticeText}</span>
+            {#if !isLoading}
+              <button
+                type="button"
+                class="status-notice-close"
+                aria-label="Dismiss message"
+                title="Dismiss"
+                onclick={() => (dismissedStatus = mg30Store.status)}
+              >
+                ✕
+              </button>
+            {/if}
+            {#if isLoading}
+              <span class="status-notice-progress" aria-hidden="true"></span>
+            {/if}
           </div>
         {/if}
         {@render content()}
@@ -410,6 +443,8 @@
 
   /* Activity strip: the full message, wrapped, never clipped */
   .status-notice {
+    position: relative;
+    overflow: hidden;
     display: flex;
     align-items: flex-start;
     gap: 9px;
@@ -423,6 +458,51 @@
     color: var(--ink-2);
     font-size: 12px;
     line-height: 1.45;
+  }
+  .status-notice-progress {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 40%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgb(229 160 60 / 60%), transparent);
+    animation: notice-scan 1.2s ease-in-out infinite;
+  }
+  @keyframes notice-scan {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(280%);
+    }
+  }
+
+  /* Offline banner: the shell stays usable without a pedal */
+  .device-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    flex-shrink: 0;
+    margin-bottom: 11px;
+    padding: 7px 10px;
+    border: 1px solid rgb(229 160 60 / 22%);
+    border-left: 2px solid var(--amber);
+    border-radius: var(--r-1);
+    background: linear-gradient(rgb(229 160 60 / 7%), rgb(229 160 60 / 2%));
+    color: var(--ink-2);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .device-banner .led {
+    margin-top: 5px;
+  }
+  .device-banner-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .device-banner-text strong {
+    color: var(--ink);
+    font-weight: 600;
   }
   .status-notice-led {
     margin-top: 5px;

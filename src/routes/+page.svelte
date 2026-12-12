@@ -18,6 +18,13 @@
     ctrl.syncActivePreset()
   })
 
+  // Persist the editor draft so page changes and app restarts cannot discard
+  // unsaved work. Reading these values inside persistDraft() is what makes the
+  // effect re-run on every edit.
+  $effect(() => {
+    ctrl.persistDraft()
+  })
+
   let editorStats = $derived.by(() => {
     const text = ctrl.jsonText ?? ''
     const lines = text.length ? text.split('\n').length : 0
@@ -78,7 +85,17 @@
     {/if}
     <div class="editor-container">
       <div class="editor-bar">
-        <span class="eyebrow">Patch definition</span>
+        <div class="editor-bar-left">
+          <span class="eyebrow">Patch definition</span>
+          {#if ctrl.isModifiedFromBaseline}
+            <span
+              class="dirty-flag"
+              title="This patch differs from the preset baseline it was loaded from"
+            >
+              UNSAVED
+            </span>
+          {/if}
+        </div>
         <div class="editor-bar-right">
           <span class="editor-stats num">{editorStats}</span>
           <button type="button" class="btn btn--small btn--ghost format-btn" onclick={() => ctrl.tryFormatEditorJson()}>
@@ -113,8 +130,10 @@
   {#snippet footer()}
     <MG30FooterActions
       loadLabel="LOAD TO DEVICE"
-      resetLabel="RESET BYPASS"
-      disableReset={!mg30Store.isConnected || mg30Store.isResettingBypass}
+      resetLabel="BYPASS ALL"
+      disableReset={!mg30Store.isConnected ||
+        mg30Store.isResettingBypass ||
+        mg30Store.appState === 'loading'}
       disableLoad={!ctrl.canLoadToDevice}
       onReset={() => mg30Store.resetAllBypass()}
       onLoad={() => ctrl.loadToDevice()}
@@ -136,6 +155,23 @@
     justify-content: space-between;
     gap: 12px;
     padding: 0 2px 6px;
+  }
+  .editor-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .dirty-flag {
+    flex: none;
+    padding: 1px 5px;
+    border: 1px solid var(--amber-edge);
+    border-radius: 2px;
+    color: var(--amber);
+    font-family: var(--font-ui);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
   }
   .editor-bar-right {
     display: flex;

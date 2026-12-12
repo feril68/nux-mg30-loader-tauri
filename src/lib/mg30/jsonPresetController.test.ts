@@ -146,6 +146,29 @@ describe("JSON preset controller", () => {
     expect(mocks.store.status).toContain("Fix JSON errors");
   });
 
+  it("refuses to overwrite another saved preset by name", () => {
+    const controller = new JsonPresetController();
+    controller.mount();
+    controller.selectedPresetId = "";
+    controller.presetNameInput = "  saved PRESET  ";
+    const setBaseline = vi.fn();
+
+    controller.saveCurrentPreset(DEFAULT_MG30_CONFIG, false, setBaseline);
+
+    expect(mocks.savePresetToLibrary).not.toHaveBeenCalled();
+    expect(setBaseline).not.toHaveBeenCalled();
+    expect(mocks.store.status).toContain("already exists");
+
+    // The selected preset itself may still be updated by name.
+    controller.selectedPresetId = savedPreset.id;
+    controller.saveCurrentPreset(DEFAULT_MG30_CONFIG, false, setBaseline);
+
+    expect(mocks.savePresetToLibrary).toHaveBeenCalledWith(
+      "saved PRESET",
+      DEFAULT_MG30_CONFIG,
+    );
+  });
+
   it("deletes the selected preset and exports valid JSON", async () => {
     const controller = new JsonPresetController();
     controller.selectedPresetId = savedPreset.id;

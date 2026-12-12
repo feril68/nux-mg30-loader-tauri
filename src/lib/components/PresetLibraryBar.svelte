@@ -72,16 +72,41 @@
     selectPreset(id)
     onPreview()
     isPresetMenuOpen = false
+    clearPendingDelete()
   }
 
   function loadPreset(id: string) {
     selectPreset(id)
     onLoad()
     isPresetMenuOpen = false
+    clearPendingDelete()
   }
 
-  function deletePreset(id: string) {
-    onDelete(id)
+  // Deleting a saved patch is irreversible, so the first click only arms the
+  // button; a second click within the timeout commits.
+  let pendingDeleteId = $state<string | null>(null)
+  let pendingDeleteTimer: ReturnType<typeof setTimeout> | null = null
+
+  function clearPendingDelete() {
+    if (pendingDeleteTimer) {
+      clearTimeout(pendingDeleteTimer)
+      pendingDeleteTimer = null
+    }
+    pendingDeleteId = null
+  }
+
+  function requestDelete(id: string) {
+    if (pendingDeleteId === id) {
+      clearPendingDelete()
+      onDelete(id)
+      return
+    }
+    if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer)
+    pendingDeleteId = id
+    pendingDeleteTimer = setTimeout(() => {
+      pendingDeleteId = null
+      pendingDeleteTimer = null
+    }, 5000)
   }
 
   function handleWindowClick(event: MouseEvent) {
@@ -92,11 +117,15 @@
       !dropdownRef.contains(event.target)
     ) {
       isPresetMenuOpen = false
+      clearPendingDelete()
     }
   }
 
   function handleWindowKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') isPresetMenuOpen = false
+    if (event.key === 'Escape') {
+      isPresetMenuOpen = false
+      clearPendingDelete()
+    }
   }
 
   function handleFileChange(event: Event) {
@@ -123,7 +152,10 @@
         aria-controls="preset-menu"
         aria-label={`Choose preset. Current: ${selectedPresetName}`}
         disabled={disabledSelect}
-        onclick={() => (isPresetMenuOpen = !isPresetMenuOpen)}
+        onclick={() => {
+          isPresetMenuOpen = !isPresetMenuOpen
+          clearPendingDelete()
+        }}
       >
         <span class="trigger-label">PATCH</span>
         <span class="selected-preset" title={selectedPresetName}>{selectedPresetName}</span>
@@ -204,11 +236,21 @@
                 <button
                   type="button"
                   class="preset-action danger"
+                  class:is-confirming={pendingDeleteId === preset.id}
                   disabled={disableActions}
-                  aria-label={`Delete ${preset.name}`}
-                  onclick={() => deletePreset(preset.id)}
+                  aria-label={
+                    pendingDeleteId === preset.id
+                      ? `Confirm delete ${preset.name}`
+                      : `Delete ${preset.name}`
+                  }
+                  title={
+                    pendingDeleteId === preset.id
+                      ? 'Click again to delete this preset permanently'
+                      : 'Delete this preset'
+                  }
+                  onclick={() => requestDelete(preset.id)}
                 >
-                  DELETE
+                  {pendingDeleteId === preset.id ? 'CONFIRM' : 'DELETE'}
                 </button>
               </div>
             </div>
@@ -303,9 +345,9 @@
       class="btn btn--small btn--danger lib-btn lib-btn--reset"
       disabled={!canReset || disableActions}
       onclick={onReset}
-      title="Restore the editor's preset baseline and reload it to the device"
+      title="Discard edits and reload the baseline patch to the MG-30"
     >
-      RESET
+      REVERT
     </button>
   </div>
 
@@ -509,6 +551,13 @@
     color: var(--danger);
     border-color: rgb(224 113 104 / 45%);
     background: var(--danger-wash);
+  }
+  .preset-action.danger.is-confirming,
+  .preset-action.danger.is-confirming:hover:enabled {
+    color: #170b09;
+    background: var(--danger);
+    border-color: var(--danger);
+    font-weight: 700;
   }
   .preset-action:disabled {
     opacity: 0.4;

@@ -28,6 +28,7 @@ import {
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
 import { createJsonHistory } from "$lib/mg30/jsonHistory.svelte";
 import { JsonPresetController } from "$lib/mg30/jsonPresetController.svelte";
+import { loadEditorDraft, saveEditorDraft } from "$lib/mg30/draftStorage";
 
 interface HistoryParamChange {
   block: EffectBlock;
@@ -86,10 +87,26 @@ function findSingleHistoryParamChange(
 }
 
 export class JsonLoaderController {
-  history = createJsonHistory(this.resolveInitialJsonText());
+  private initial = this.resolveInitialState();
+
+  history = createJsonHistory(this.initial.json, this.initial.baseline);
 
   presets = new JsonPresetController();
   selectedBlock = $state<EffectBlock | null>(null);
+
+  private lastPersistedJson: string | null = this.initial.json;
+  private lastPersistedName: string | null = this.initial.presetName;
+  private lastPersistedPresetId: string | null = this.initial.presetId;
+
+  constructor() {
+    if (this.initial.presetName) {
+      this.presets.presetNameInput = this.initial.presetName;
+    }
+    // Treat the resolved starting point as already persisted, so an untouched
+    // editor does not rewrite the draft on every mount.
+    this.lastPersistedName = this.presets.presetNameInput;
+    this.lastPersistedPresetId = this.presets.selectedPresetId;
+  }
 
   warningState = $derived.by(() => {
     const source = this.jsonText.trim();
@@ -148,11 +165,53 @@ export class JsonLoaderController {
     this.isModifiedFromBaseline || this.canUndo || this.canRedo,
   );
   canLoadToDevice = $derived(
-    mg30Store.isConnected && !this.warningState.message,
+    mg30Store.isConnected &&
+      mg30Store.appState !== "loading" &&
+      !this.warningState.message,
   );
 
   mount() {
     this.presets.mount();
+    // Keep the patch bar coherent when a draft was restored: if it still
+    // belongs to a saved preset, select that preset instead of "Default".
+    if (
+      this.initial.presetId &&
+      this.presets.savedPresets.some(
+        (preset) => preset.id === this.initial.presetId,
+      )
+    ) {
+      this.presets.selectedPresetId = this.initial.presetId;
+    }
+  }
+
+  /**
+   * Mirrors the editor into durable storage so navigating between pages, or
+   * closing the app, cannot silently discard unsaved work.
+   */
+  persistDraft() {
+    const json = this.jsonText;
+    const presetName = this.presets.presetNameInput;
+    const presetId = this.presets.selectedPresetId;
+
+    if (
+      json === this.lastPersistedJson &&
+      presetName === this.lastPersistedName &&
+      presetId === this.lastPersistedPresetId
+    ) {
+      return;
+    }
+
+    const saved = saveEditorDraft({
+      json,
+      baseline: this.history.baseline,
+      presetId,
+      presetName,
+    });
+    if (saved) {
+      this.lastPersistedJson = json;
+      this.lastPersistedName = presetName;
+      this.lastPersistedPresetId = presetId;
+    }
   }
 
   syncActivePreset() {
@@ -160,6 +219,7 @@ export class JsonLoaderController {
       mg30Store.setActivePreset(
         this.warningState.parsedConfig,
         this.presets.presetNameInput,
+        "editor",
       );
     }
   }
@@ -173,6 +233,29 @@ export class JsonLoaderController {
       return JSON.stringify(cleaned, null, 4);
     }
     return JSON.stringify(DEFAULT_MG30_CONFIG, null, 4);
+  }
+
+  /**
+   * A draft only wins when it is newer than a patch pushed in from outside the
+   * editor (preset preview/load, AI generation), so those still take precedence.
+   */
+  private resolveInitialState(): {
+    json: string;
+    baseline: string;
+    presetId: string;
+    presetName: string;
+  } {
+    const draft = loadEditorDraft();
+    if (draft && draft.savedAt > mg30Store.activeConfigUpdatedAt) {
+      return {
+        json: draft.json,
+        baseline: draft.baseline,
+        presetId: draft.presetId,
+        presetName: draft.presetName,
+      };
+    }
+    const json = this.resolveInitialJsonText();
+    return { json, baseline: json, presetId: "", presetName: "" };
   }
 
   // --- Undo / Redo / Baseline ---

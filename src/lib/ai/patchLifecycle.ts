@@ -34,6 +34,8 @@ export function persistGeneratedPatch(
   saveAdditionalInfo(notes);
   saveGeneratedJsonOutput(formattedJson);
   const savedPresets = savePresetToLibrary(name, generated.config, notes);
+  // A freshly generated patch must win over an older editor draft.
+  mg30Store.markExternalConfigUpdate();
 
   return { formattedJson, savedPresets };
 }

@@ -15,16 +15,33 @@ class MG30Store {
 
   activeConfig = $state<MG30FullConfig | null>(null);
   activePresetName = $state<string>("starlift-clean");
+  /** When a patch was pushed in from outside the editor (preset, AI, device). */
+  activeConfigUpdatedAt = $state<number>(0);
 
   private controller = new MG30Controller();
   private isConnecting = false;
 
-  setActivePreset(config: MG30FullConfig, name?: string) {
+  setActivePreset(
+    config: MG30FullConfig,
+    name?: string,
+    source: "external" | "editor" = "external",
+  ) {
     this.activeConfig = JSON.parse(JSON.stringify(config)) as MG30FullConfig;
     if (name !== undefined && name.trim()) {
       this.activePresetName = name.trim();
     }
+    if (source === "external") {
+      this.markExternalConfigUpdate();
+    }
     saveGeneratedJsonOutput(JSON.stringify(config, null, 2));
+  }
+
+  /**
+   * Records that a patch was produced outside the editor (preset, device load,
+   * AI generation) so an older editor draft does not shadow it.
+   */
+  markExternalConfigUpdate() {
+    this.activeConfigUpdatedAt = Date.now();
   }
 
   async init() {

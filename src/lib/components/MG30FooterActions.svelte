@@ -2,6 +2,7 @@
   interface Props {
     loadLabel: string
     resetLabel?: string
+    resetTitle?: string
     disableReset?: boolean
     disableLoad?: boolean
     onReset: () => void
@@ -10,7 +11,8 @@
 
   let {
     loadLabel,
-    resetLabel = 'RESET BYPASS',
+    resetLabel = 'BYPASS ALL',
+    resetTitle = 'Bypass every block on the MG-30',
     disableReset = false,
     disableLoad = false,
     onReset,
@@ -19,7 +21,13 @@
 </script>
 
 <div class="footer-actions">
-  <button type="button" class="reset-btn btn btn--ghost" disabled={disableReset} onclick={onReset}>
+  <button
+    type="button"
+    class="reset-btn btn btn--ghost"
+    title={resetTitle}
+    disabled={disableReset}
+    onclick={onReset}
+  >
     {resetLabel}
   </button>
   <button type="button" class="load-btn btn btn--primary" disabled={disableLoad} onclick={onLoad}>

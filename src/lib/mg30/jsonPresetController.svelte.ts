@@ -77,7 +77,23 @@ export class JsonPresetController {
       return;
     }
 
-    const trimmedName = this.presetNameInput.trim() || DEFAULT_PRESET_NAME;
+    const rawName = this.presetNameInput.trim();
+    const trimmedName = rawName || DEFAULT_PRESET_NAME;
+
+    // Saving under another preset's name silently replaces it in the library;
+    // refuse instead, unless the user is explicitly updating the selected one.
+    const clash = rawName
+      ? this.savedPresets.find(
+          (preset) =>
+            preset.id !== this.selectedPresetId &&
+            preset.name.toLowerCase() === rawName.toLowerCase(),
+        )
+      : undefined;
+    if (clash) {
+      mg30Store.status = `⚠ A preset called "${clash.name}" already exists. Select it to overwrite, or use another name.`;
+      return;
+    }
+
     this.presetNameInput = trimmedName;
     this.savedPresets = savePresetToLibrary(trimmedName, config);
 

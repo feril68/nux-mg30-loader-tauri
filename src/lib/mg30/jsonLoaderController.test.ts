@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
 import { JsonLoaderController } from "$lib/mg30/jsonLoaderController.svelte";
+import type { EditorDraft } from "$lib/mg30/draftStorage";
 
 const mocks = vi.hoisted(() => ({
   store: {
     activeConfig: null as object | null,
     activePresetName: "Current",
+    activeConfigUpdatedAt: 0,
     appState: "ready",
     isConnected: true,
     liveCCEnabled: true,
@@ -20,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   loadGeneratedJsonOutput: vi.fn(() => ""),
   saveAdditionalInfo: vi.fn(),
   saveGeneratedJsonOutput: vi.fn(),
+  loadEditorDraft: vi.fn<() => EditorDraft | null>(() => null),
+  saveEditorDraft: vi.fn(() => true),
 }));
 
 vi.mock("$lib/mg30/mg30State.svelte", () => ({ mg30Store: mocks.store }));
@@ -28,11 +32,16 @@ vi.mock("$lib/ai/storage", () => ({
   saveAdditionalInfo: mocks.saveAdditionalInfo,
   saveGeneratedJsonOutput: mocks.saveGeneratedJsonOutput,
 }));
+vi.mock("$lib/mg30/draftStorage", () => ({
+  loadEditorDraft: mocks.loadEditorDraft,
+  saveEditorDraft: mocks.saveEditorDraft,
+}));
 
 describe("JSON loader controller", () => {
   beforeEach(() => {
     mocks.store.activeConfig = null;
     mocks.store.activePresetName = "Current";
+    mocks.store.activeConfigUpdatedAt = 0;
     mocks.store.appState = "ready";
     mocks.store.isConnected = true;
     mocks.store.liveCCEnabled = true;
@@ -47,6 +56,10 @@ describe("JSON loader controller", () => {
     mocks.loadGeneratedJsonOutput.mockReturnValue("");
     mocks.saveAdditionalInfo.mockClear();
     mocks.saveGeneratedJsonOutput.mockClear();
+    mocks.loadEditorDraft.mockReset();
+    mocks.loadEditorDraft.mockReturnValue(null);
+    mocks.saveEditorDraft.mockClear();
+    mocks.saveEditorDraft.mockReturnValue(true);
   });
 
   it("initializes with valid JSON and disables loading for invalid JSON", () => {
@@ -367,5 +380,72 @@ describe("JSON loader controller", () => {
       "Saved preset",
       { completionDelayMs: 1500 },
     );
+  });
+
+  it("restores a newer draft with its own baseline and preset name", async () => {
+    const draftJson = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, presetName: "Draft" },
+      null,
+      4,
+    );
+    mocks.loadEditorDraft.mockReturnValue({
+      json: draftJson,
+      baseline: JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
+      presetId: "",
+      presetName: "Draft tone",
+      savedAt: 5000,
+    });
+
+    const controller = new JsonLoaderController();
+
+    expect(controller.jsonText).toBe(draftJson);
+    expect(controller.presets.presetNameInput).toBe("Draft tone");
+    expect(controller.isModifiedFromBaseline).toBe(true);
+
+    controller.resetToPresetBaseline();
+    await Promise.resolve();
+    expect(controller.jsonText).toBe(
+      JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
+    );
+  });
+
+  it("ignores a draft older than a patch pushed in from outside the editor", () => {
+    mocks.store.activeConfig = DEFAULT_MG30_CONFIG;
+    mocks.store.activeConfigUpdatedAt = 9000;
+    mocks.loadEditorDraft.mockReturnValue({
+      json: '{"amp":{}}',
+      baseline: '{"amp":{}}',
+      presetId: "",
+      presetName: "Stale draft",
+      savedAt: 5000,
+    });
+
+    const controller = new JsonLoaderController();
+
+    expect(controller.jsonText).toBe(
+      JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
+    );
+    expect(controller.isModifiedFromBaseline).toBe(false);
+  });
+
+  it("persists the draft only when the editor state changes", () => {
+    const controller = new JsonLoaderController();
+
+    controller.persistDraft();
+    expect(mocks.saveEditorDraft).not.toHaveBeenCalled();
+
+    controller.jsonText = '{"amp":{}}';
+    controller.persistDraft();
+    expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(1);
+    expect(mocks.saveEditorDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ json: '{"amp":{}}' }),
+    );
+
+    controller.persistDraft();
+    expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(1);
+
+    controller.presets.presetNameInput = "Renamed";
+    controller.persistDraft();
+    expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(2);
   });
 });

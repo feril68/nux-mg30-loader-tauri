@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     appState: "ready" as "ready" | "loading",
     status: "",
     loadPresetToDevice: vi.fn(),
+    markExternalConfigUpdate: vi.fn(),
   },
   saveAdditionalInfo: vi.fn(),
   saveGeneratedJsonOutput: vi.fn(),
@@ -34,6 +35,7 @@ describe("AI patch lifecycle", () => {
     mocks.store.status = "";
     mocks.store.loadPresetToDevice.mockReset();
     mocks.store.loadPresetToDevice.mockResolvedValue(true);
+    mocks.store.markExternalConfigUpdate.mockClear();
     mocks.saveAdditionalInfo.mockClear();
     mocks.saveGeneratedJsonOutput.mockClear();
     mocks.savePresetToLibrary.mockClear();
@@ -59,6 +61,7 @@ describe("AI patch lifecycle", () => {
       DEFAULT_MG30_CONFIG,
       "AI notes",
     );
+    expect(mocks.store.markExternalConfigUpdate).toHaveBeenCalledOnce();
   });
 
   it("saves offline without trying to load a device", async () => {

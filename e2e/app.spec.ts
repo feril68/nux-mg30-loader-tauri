@@ -329,7 +329,7 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   const beforeResetSendCount = (await getTauriCalls(page)).filter(
     (call) => call.command === "midi_send",
   ).length;
-  await page.getByRole("button", { name: "RESET", exact: true }).click();
+  await page.getByRole("button", { name: "REVERT", exact: true }).click();
   await expect(page.locator(".status-notice")).toContainText(
     'Reloaded "Preview test" to MG-30',
     { timeout: 20_000 },
@@ -412,3 +412,148 @@ test("opens AI info after generating and loading a patch", async ({ page }) => {
   await page.getByRole("button", { name: "JSON OUTPUT" }).click();
   await expect(page.locator(".json-text")).toContainText('"amp"');
 });
+
+const offlineConfig = {
+  reorderMode: "fast",
+  chainOrder: [
+    "noiseGate",
+    "compressor",
+    "efx",
+    "amp",
+    "ir",
+    "eq",
+    "mod",
+    "delay",
+    "reverb",
+  ],
+  wah: {},
+  noiseGate: {},
+  compressor: {},
+  efx: {},
+  amp: { name: "jazzClean" },
+  ir: {},
+  eq: {},
+  mod: {},
+  delay: {},
+  reverb: {},
+};
+
+test("stays usable when the pedal is not connected", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      configurable: true,
+      value: {
+        invoke: async (command: string) => {
+          if (command === "midi_list") return { inputs: [], outputs: [] };
+          throw new Error(`Unexpected Tauri command in e2e: ${command}`);
+        },
+      },
+    });
+  });
+
+  await page.goto("/");
+
+  // The shell renders instead of the boot overlay…
+  await expect(
+    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
+  ).toBeVisible();
+  await expect(page.locator(".device-banner")).toContainText(
+    "MG-30 not connected",
+  );
+  await expect(page.locator(".status-badge")).toContainText("Disconnected");
+
+  // …device actions are unavailable…
+  await expect(
+    page.getByRole("contentinfo").getByRole("button", {
+      name: "LOAD TO DEVICE",
+    }),
+  ).toBeDisabled();
+
+  // …while local editing and the preset library keep working.
+  await page.locator(".json-area").fill(JSON.stringify(offlineConfig));
+  await page.getByPlaceholder("Preset name...").fill("Offline patch");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await page.locator(".preset-dropdown-trigger").click();
+  await expect(
+    page.locator(".preset-menu-row").filter({ hasText: "Offline patch" }),
+  ).toBeVisible();
+});
+
+test("keeps unsaved editor text when navigating away and back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
+  ).toBeVisible();
+
+  const editor = page.locator(".json-area");
+  await editor.fill(
+    JSON.stringify({ ...offlineConfig, amp: { name: "draftAmp" } }, null, 4),
+  );
+  await editor.blur();
+  const expectedDraft = await editor.inputValue();
+  await expect(page.locator(".dirty-flag")).toBeVisible();
+
+  await page.getByRole("button", { name: "AI Loader" }).click();
+  await expect(
+    page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "JSON Loader" }).click();
+
+  await expect(page.locator(".json-area")).toHaveValue(expectedDraft);
+  await expect(page.locator(".dirty-flag")).toBeVisible();
+});
+
+test("requires confirmation before deleting a saved preset", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
+  ).toBeVisible();
+
+  await page.locator(".json-area").fill(JSON.stringify(offlineConfig));
+  await page.getByPlaceholder("Preset name...").fill("Guarded preset");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await page.locator(".preset-dropdown-trigger").click();
+
+  const row = page
+    .locator(".preset-menu-row")
+    .filter({ hasText: "Guarded preset" });
+  await row.getByRole("button", { name: "Delete Guarded preset" }).click();
+
+  // First click only arms the button.
+  await expect(
+    row.getByRole("button", { name: "Confirm delete Guarded preset" }),
+  ).toBeVisible();
+  await expect(row).toBeVisible();
+
+  await row
+    .getByRole("button", { name: "Confirm delete Guarded preset" })
+    .click();
+  await expect(
+    page.locator(".preset-menu-row").filter({ hasText: "Guarded preset" }),
+  ).toHaveCount(0);
+});
+
+test("refuses to overwrite another preset by name", async ({ page }) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
+  ).toBeVisible();
+
+  await page.locator(".json-area").fill(JSON.stringify(offlineConfig));
+  await page.getByPlaceholder("Preset name...").fill("Taken name");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+
+  // A second, different patch tries to reuse the name while nothing is selected.
+  await page.locator(".json-area").fill(
+    JSON.stringify({ ...offlineConfig, amp: { name: "starlift" } }),
+  );
+  await page.getByPlaceholder("Preset name...").fill("Taken name");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+
+  await expect(page.locator(".status-notice")).toContainText("already exists");
+});
+

@@ -251,7 +251,9 @@
       </button>
       <MG30FooterActions
         loadLabel={mode === 'refine' ? 'REFINE & LOAD TO DEVICE' : 'GENERATE & LOAD TO DEVICE'}
-        disableReset={!mg30Store.isConnected || mg30Store.isResettingBypass}
+        disableReset={!mg30Store.isConnected ||
+          mg30Store.isResettingBypass ||
+          mg30Store.appState === 'loading'}
         disableLoad={disableGenerate}
         onReset={() => mg30Store.resetAllBypass()}
         onLoad={handleGenerateAndLoad}

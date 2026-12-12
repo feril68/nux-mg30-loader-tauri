@@ -12,7 +12,7 @@
   const ctrl = $state(new JsonLoaderController());
 
   onMount(() => {
-    ctrl.mount();
+    void ctrl.mount();
   });
 
   $effect(() => {
@@ -53,12 +53,14 @@
       canReset={ctrl.canReset}
       onSelectPreset={(id) => ctrl.selectPreset(id)}
       onNameInput={(name) => (presetLibrary.presetNameInput = name)}
-      onSave={() => ctrl.saveCurrentPreset()}
-      onDelete={(id) => ctrl.deleteSelectedPreset(id)}
+      onSave={() => void ctrl.saveCurrentPreset()}
+      onDelete={(id) => void ctrl.deleteSelectedPreset(id)}
       onPreview={() => ctrl.previewSelectedPreset()}
-      onLoad={() => ctrl.loadSelectedPreset()}
-      onImportFile={(file) => ctrl.importFile(file)}
-      onExport={() => ctrl.exportJson()}
+      onLoad={() => void ctrl.loadSelectedPreset()}
+      onImportFile={(file) => void ctrl.importFile(file)}
+      onBackup={() => void ctrl.backupLibrary()}
+      onRestoreFile={(file) => void ctrl.restoreLibrary(file)}
+      onExport={() => void ctrl.exportJson()}
       onUndo={() => ctrl.undo()}
       onRedo={() => ctrl.redo()}
       onReset={() => ctrl.resetToPresetBaseline()}

@@ -1,11 +1,19 @@
+import { presetRepository } from "$lib/mg30/presetRepository.svelte";
 import {
+  type LibraryMergeResult,
   type SavedPreset,
-  deletePresetFromLibrary,
+  MAX_LIBRARY_PRESETS,
+  exportLibraryAsJsonFile,
   exportPresetAsJsonFile,
-  loadSavedPresets,
+  findPresetByName,
+  mergeLibraries,
+  normalisePresetName,
   parseImportedPresetFile,
-  savePresetToLibrary,
+  parseLibraryBackupFile,
+  removePresetById,
+  upsertPreset,
 } from "$lib/mg30/presetLibrary";
+import type { PresetWriteReport } from "$lib/mg30/presetRepository.svelte";
 import { DEFAULT_MG30_CONFIG, DEFAULT_PRESET_NAME } from "$lib/mg30/constants/defaults";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 
@@ -16,21 +24,33 @@ export interface PresetSelection {
 }
 
 export type SavePresetResult =
-  { ok: true; name: string } | { ok: false; reason: "name-taken"; existingName: string };
+  | { ok: true; name: string; warning?: string }
+  | { ok: false; reason: "name-taken"; existingName: string }
+  | { ok: false; reason: "library-full"; limit: number };
 
 /**
- * Single owner of preset-library state: what is saved, what is selected, and
- * what the name field holds. Every page reads and writes this one instance, so
- * navigating no longer drops the selection and no controller has to nest a
- * second controller to reach it.
+ * Owns preset *selection* and the library actions; the library itself lives in
+ * `presetRepository` so every page reads the same durable list.
  *
- * It owns data and persistence only — messaging and device/editor side effects
- * stay in the controllers that call it.
+ * Nothing here reports to the user: results are returned and the controllers
+ * decide how to phrase them.
  */
 export class PresetLibraryStore {
-  savedPresets = $state<SavedPreset[]>([]);
   selectedPresetId = $state("");
   presetNameInput = $state(DEFAULT_PRESET_NAME);
+
+  get savedPresets(): SavedPreset[] {
+    return presetRepository.presets;
+  }
+
+  get storageKind() {
+    return presetRepository.storageKind;
+  }
+
+  /** Set when the durable copy could not be used at load time. */
+  get loadWarning(): string | null {
+    return presetRepository.loadWarning;
+  }
 
   /** The selected patch, or the built-in default when nothing is selected. */
   get selection(): PresetSelection | null {
@@ -45,14 +65,14 @@ export class PresetLibraryStore {
     return preset ? { id: preset.id, name: preset.name, config: preset.config } : null;
   }
 
-  mount() {
-    this.savedPresets = loadSavedPresets();
+  async mount(): Promise<void> {
+    await presetRepository.ensureLoaded();
   }
 
   reset() {
-    this.savedPresets = [];
     this.selectedPresetId = "";
     this.presetNameInput = DEFAULT_PRESET_NAME;
+    presetRepository.reset();
   }
 
   selectPreset(id: string) {
@@ -64,9 +84,7 @@ export class PresetLibraryStore {
   }
 
   findByName(name: string): SavedPreset | undefined {
-    const needle = name.trim().toLowerCase();
-    if (!needle) return undefined;
-    return this.savedPresets.find((preset) => preset.name.toLowerCase() === needle);
+    return findPresetByName(this.savedPresets, name);
   }
 
   /**
@@ -74,26 +92,32 @@ export class PresetLibraryStore {
    * refused so a stray rename cannot silently replace a saved patch; updating
    * the preset that is currently selected is allowed.
    */
-  savePreset(config: MG30FullConfig): SavePresetResult {
+  async savePreset(config: MG30FullConfig): Promise<SavePresetResult> {
     const rawName = this.presetNameInput.trim();
-    const name = rawName || DEFAULT_PRESET_NAME;
+    const name = normalisePresetName(rawName);
 
     const clash = rawName ? this.findByName(rawName) : undefined;
     if (clash && clash.id !== this.selectedPresetId) {
       return { ok: false, reason: "name-taken", existingName: clash.name };
     }
 
+    if (!clash && this.savedPresets.length >= MAX_LIBRARY_PRESETS) {
+      return { ok: false, reason: "library-full", limit: MAX_LIBRARY_PRESETS };
+    }
+
     this.presetNameInput = name;
-    this.savedPresets = savePresetToLibrary(name, config);
-    return { ok: true, name };
+    const report = await presetRepository.persist(upsertPreset(this.savedPresets, name, config));
+
+    return report.ok ? { ok: true, name } : { ok: true, name, warning: report.message };
   }
 
-  deletePreset(id: string) {
-    if (!id) return;
-    this.savedPresets = deletePresetFromLibrary(id);
+  async deletePreset(id: string): Promise<PresetWriteReport> {
+    if (!id) return { ok: true };
+    const report = await presetRepository.persist(removePresetById(this.savedPresets, id));
     if (this.selectedPresetId === id) {
       this.selectedPresetId = "";
     }
+    return report;
   }
 
   /** Parses an imported file. Throws when the file is not a valid preset. */
@@ -102,16 +126,34 @@ export class PresetLibraryStore {
   }
 
   /** Stores a freshly imported preset and selects it for preview. */
-  adoptImportedPreset(name: string, config: MG30FullConfig): SavedPreset | undefined {
+  async adoptImportedPreset(
+    name: string,
+    config: MG30FullConfig,
+  ): Promise<{ preset: SavedPreset | undefined; report: PresetWriteReport }> {
     this.presetNameInput = name;
-    this.savedPresets = savePresetToLibrary(name, config);
-    const imported = this.findByName(name);
-    if (imported) this.selectedPresetId = imported.id;
-    return imported;
+    const report = await presetRepository.persist(upsertPreset(this.savedPresets, name, config));
+    const preset = this.findByName(name);
+    if (preset) this.selectedPresetId = preset.id;
+    return { preset, report };
   }
 
   exportPreset(config: MG30FullConfig): Promise<string> {
     return exportPresetAsJsonFile(this.presetNameInput, config);
+  }
+
+  /** Writes the whole library to a backup file and returns its path. */
+  async backupLibrary(): Promise<{ path: string; count: number }> {
+    const presets = this.savedPresets;
+    const path = await exportLibraryAsJsonFile(presets);
+    return { path, count: presets.length };
+  }
+
+  /** Merges a backup file into the library, keeping the newer copy of a patch. */
+  async restoreLibrary(file: File): Promise<LibraryMergeResult & { report: PresetWriteReport }> {
+    const incoming = await parseLibraryBackupFile(file);
+    const merged = mergeLibraries(this.savedPresets, incoming);
+    const report = await presetRepository.persist(merged.presets);
+    return { ...merged, report };
   }
 }
 

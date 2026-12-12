@@ -8,6 +8,7 @@
   import NewToneForm from "$lib/components/NewToneForm.svelte";
   import RefinePatchForm from "$lib/components/RefinePatchForm.svelte";
   import { mg30Store } from "$lib/mg30/mg30State.svelte";
+  import { presetRepository } from "$lib/mg30/presetRepository.svelte";
   import type { SavedPreset } from "$lib/mg30/presetLibrary";
   import { parseCleanMG30Config } from "$lib/mg30/mg30JsonValidation";
   import type { MG30FullConfig } from "$lib/mg30/types/mg30";
@@ -74,17 +75,21 @@
   }
 
   onMount(() => {
-    try {
-      const settings = loadAISettings();
-      provider = settings.provider;
-      geminiApiKey = settings.geminiApiKey;
-      geminiModel = settings.geminiModel;
-      ollamaModel = settings.ollamaModel;
-      syncBaseConfig(true);
-    } catch (err) {
-      console.error("AI Loader mount error:", err);
-      mg30Store.notify("error", err instanceof Error ? err.message : String(err));
-    }
+    void (async () => {
+      try {
+        const settings = loadAISettings();
+        provider = settings.provider;
+        geminiApiKey = settings.geminiApiKey;
+        geminiModel = settings.geminiModel;
+        ollamaModel = settings.ollamaModel;
+        // The base-patch picker reads the shared library, which loads from disk.
+        await presetRepository.ensureLoaded();
+        syncBaseConfig(true);
+      } catch (err) {
+        console.error("AI Loader mount error:", err);
+        mg30Store.notify("error", err instanceof Error ? err.message : String(err));
+      }
+    })();
   });
 
   function handleSelectBasePreset() {

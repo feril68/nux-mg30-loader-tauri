@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => ({
   },
   saveAdditionalInfo: vi.fn(),
   saveGeneratedJsonOutput: vi.fn(),
-  savePresetToLibrary: vi.fn(() => []),
+  repository: {
+    presets: [] as { id: string; name: string; config: unknown; updatedAt: number }[],
+    persist: vi.fn(),
+  },
 }));
 
 vi.mock("$lib/mg30/mg30State.svelte", () => ({ mg30Store: mocks.store }));
@@ -24,8 +27,8 @@ vi.mock("$lib/ai/storage", () => ({
   saveAdditionalInfo: mocks.saveAdditionalInfo,
   saveGeneratedJsonOutput: mocks.saveGeneratedJsonOutput,
 }));
-vi.mock("$lib/mg30/presetLibrary", () => ({
-  savePresetToLibrary: mocks.savePresetToLibrary,
+vi.mock("$lib/mg30/presetRepository.svelte", () => ({
+  presetRepository: mocks.repository,
 }));
 
 describe("AI patch lifecycle", () => {
@@ -38,12 +41,16 @@ describe("AI patch lifecycle", () => {
     mocks.store.markExternalConfigUpdate.mockClear();
     mocks.saveAdditionalInfo.mockClear();
     mocks.saveGeneratedJsonOutput.mockClear();
-    mocks.savePresetToLibrary.mockClear();
-    mocks.savePresetToLibrary.mockReturnValue([]);
+    mocks.repository.presets = [];
+    mocks.repository.persist.mockReset();
+    mocks.repository.persist.mockImplementation(async (next: typeof mocks.repository.presets) => {
+      mocks.repository.presets = next;
+      return { ok: true };
+    });
   });
 
-  it("persists notes, generated JSON, and a preset without injecting notes into its config", () => {
-    const result = persistGeneratedPatch("Generated", {
+  it("persists notes, generated JSON, and a preset without injecting notes into its config", async () => {
+    const result = await persistGeneratedPatch("Generated", {
       config: DEFAULT_MG30_CONFIG,
       additionalInfo: "  AI notes  ",
     });
@@ -54,11 +61,11 @@ describe("AI patch lifecycle", () => {
     });
     expect(mocks.saveAdditionalInfo).toHaveBeenCalledWith("AI notes");
     expect(mocks.saveGeneratedJsonOutput).toHaveBeenCalledWith(result.formattedJson);
-    expect(mocks.savePresetToLibrary).toHaveBeenCalledWith(
-      "Generated",
-      DEFAULT_MG30_CONFIG,
-      "AI notes",
-    );
+    expect(mocks.repository.persist).toHaveBeenCalledWith([
+      expect.objectContaining({ name: "Generated", additionalInfo: "AI notes" }),
+    ]);
+    expect(result.savedPresets).toHaveLength(1);
+    expect(result.warning).toBeUndefined();
     expect(mocks.store.markExternalConfigUpdate).toHaveBeenCalledOnce();
   });
 

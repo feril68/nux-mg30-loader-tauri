@@ -15,6 +15,10 @@ export async function installTauriMock(page: Page): Promise<void> {
       value: calls,
     });
 
+    // The native preset file is simulated with a separate storage key so it can
+    // survive a reload independently of the Web-storage mirror.
+    const LIBRARY_FILE_KEY = "__e2e_preset_library_file";
+
     Object.defineProperty(window, "__TAURI_INTERNALS__", {
       configurable: true,
       value: {
@@ -32,6 +36,19 @@ export async function installTauriMock(page: Page): Promise<void> {
               };
             case "midi_send":
               return undefined;
+            case "preset_library_load":
+              return localStorage.getItem(LIBRARY_FILE_KEY);
+            case "preset_library_save": {
+              const content = (args as { content?: string } | undefined)?.content ?? "";
+              localStorage.setItem(LIBRARY_FILE_KEY, content);
+              return undefined;
+            }
+            case "save_preset_file": {
+              const payload = args as { filename?: string; content?: string } | undefined;
+              const path = `C:/Users/e2e/Downloads/${payload?.filename ?? "export.json"}`;
+              localStorage.setItem(`__e2e_export:${payload?.filename}`, payload?.content ?? "");
+              return path;
+            }
             case "get_chat_reasoning_template":
               return "Tone for {song name} by {artist name}, on {instrument name}. {additional information}";
             case "ollama_generate":

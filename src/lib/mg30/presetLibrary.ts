@@ -10,71 +10,156 @@ export interface SavedPreset {
   updatedAt: number;
 }
 
-const PRESET_LIBRARY_KEY = "mg30_saved_presets_v1";
+/** A library bigger than this is far more likely to be a bug than a need. */
+export const MAX_LIBRARY_PRESETS = 500;
 
-function canUseStorage(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+export const LIBRARY_FORMAT_VERSION = 1;
+
+const DEFAULT_PRESET_NAME = "Untitled Preset";
+
+export function normalisePresetName(name: string): string {
+  return name.trim() || DEFAULT_PRESET_NAME;
 }
 
-export function loadSavedPresets(): SavedPreset[] {
-  if (!canUseStorage()) return [];
-  try {
-    const raw = window.localStorage.getItem(PRESET_LIBRARY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+export function findPresetByName(presets: SavedPreset[], name: string): SavedPreset | undefined {
+  const needle = name.trim().toLowerCase();
+  if (!needle) return undefined;
+  return presets.find((preset) => preset.name.toLowerCase() === needle);
 }
 
-function persistPresets(presets: SavedPreset[]): void {
-  if (!canUseStorage()) return;
-  window.localStorage.setItem(PRESET_LIBRARY_KEY, JSON.stringify(presets));
-}
-
-export function savePresetToLibrary(
+/**
+ * Adds a preset, or replaces the one that already uses this name (keeping its
+ * id so the current selection survives a re-save).
+ */
+export function upsertPreset(
+  presets: SavedPreset[],
   name: string,
   config: MG30FullConfig,
   additionalInfo?: string,
 ): SavedPreset[] {
-  const cleanName = name.trim() || "Untitled Preset";
-  const existing = loadSavedPresets();
-  const matchIndex = existing.findIndex((p) => p.name.toLowerCase() === cleanName.toLowerCase());
+  const cleanName = normalisePresetName(name);
+  const existing = findPresetByName(presets, cleanName);
 
   const entry: SavedPreset = {
-    id: matchIndex >= 0 ? existing[matchIndex].id : crypto.randomUUID(),
+    id: existing?.id ?? crypto.randomUUID(),
     name: cleanName,
     config,
-    additionalInfo: additionalInfo?.trim() || existing[matchIndex]?.additionalInfo,
+    additionalInfo: additionalInfo?.trim() || existing?.additionalInfo,
     updatedAt: Date.now(),
   };
 
-  if (matchIndex >= 0) {
-    existing[matchIndex] = entry;
-  } else {
-    existing.unshift(entry);
+  if (!existing) {
+    return [entry, ...presets];
   }
-
-  persistPresets(existing);
-  return existing;
+  return presets.map((preset) => (preset.id === existing.id ? entry : preset));
 }
 
-export function deletePresetFromLibrary(id: string): SavedPreset[] {
-  const updated = loadSavedPresets().filter((p) => p.id !== id);
-  persistPresets(updated);
-  return updated;
+export function removePresetById(presets: SavedPreset[], id: string): SavedPreset[] {
+  return presets.filter((preset) => preset.id !== id);
+}
+
+/** The on-disk/backup document for the whole library. */
+export function buildLibraryDocument(presets: SavedPreset[]): string {
+  return JSON.stringify(
+    {
+      version: LIBRARY_FORMAT_VERSION,
+      savedAt: Date.now(),
+      presets,
+    },
+    null,
+    2,
+  );
+}
+
+function isSavedPresetLike(value: unknown): value is SavedPreset {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<SavedPreset>;
+  return (
+    typeof candidate.id === "string" &&
+    candidate.id.length > 0 &&
+    typeof candidate.name === "string" &&
+    candidate.name.length > 0 &&
+    Boolean(candidate.config) &&
+    typeof candidate.config === "object"
+  );
+}
+
+/**
+ * Reads a library document. Accepts the wrapped format and the bare array that
+ * older versions stored, so existing libraries migrate without help.
+ */
+export function parseLibraryDocument(text: string): SavedPreset[] {
+  const parsed = JSON.parse(text) as unknown;
+  const list = Array.isArray(parsed)
+    ? parsed
+    : parsed &&
+        typeof parsed === "object" &&
+        Array.isArray((parsed as { presets?: unknown }).presets)
+      ? (parsed as { presets: unknown[] }).presets
+      : null;
+
+  if (!list) {
+    throw new Error("The file does not contain a preset library.");
+  }
+
+  return list.filter(isSavedPresetLike).map((preset) => ({
+    ...preset,
+    updatedAt: typeof preset.updatedAt === "number" ? preset.updatedAt : 0,
+    additionalInfo: typeof preset.additionalInfo === "string" ? preset.additionalInfo : undefined,
+  }));
+}
+
+export interface LibraryMergeResult {
+  presets: SavedPreset[];
+  added: number;
+  updated: number;
+}
+
+/** Restores a backup into the current library without discarding either side. */
+export function mergeLibraries(
+  current: SavedPreset[],
+  incoming: SavedPreset[],
+): LibraryMergeResult {
+  const byId = new Map(current.map((preset) => [preset.id, preset]));
+  let added = 0;
+  let updated = 0;
+
+  for (const preset of incoming) {
+    const existing = byId.get(preset.id);
+    if (existing) {
+      // Keep whichever copy of the same preset is newer.
+      if (preset.updatedAt > existing.updatedAt) {
+        byId.set(preset.id, preset);
+        updated += 1;
+      }
+      continue;
+    }
+    byId.set(preset.id, preset);
+    added += 1;
+  }
+
+  return { presets: Array.from(byId.values()), added, updated };
+}
+
+function safeFileStem(name: string, fallback: string): string {
+  const stem = (name.trim() || fallback).replace(/[^a-z0-9-_]+/gi, "_").toLowerCase();
+  return stem || fallback;
 }
 
 export async function exportPresetAsJsonFile(
   name: string,
   config: MG30FullConfig,
 ): Promise<string> {
-  const safeFileName = (name.trim() || "mg30-preset").replace(/[^a-z0-9-_]+/gi, "_").toLowerCase();
-
   return await invoke<string>("save_preset_file", {
-    filename: `${safeFileName}.json`,
+    filename: `${safeFileStem(name, "mg30-preset")}.json`,
     content: JSON.stringify(config, null, 2),
+  });
+}
+
+export async function exportLibraryAsJsonFile(presets: SavedPreset[]): Promise<string> {
+  return await invoke<string>("save_preset_file", {
+    filename: "mg30-preset-library.json",
+    content: buildLibraryDocument(presets),
   });
 }
 
@@ -97,4 +182,14 @@ export async function parseImportedPresetFile(file: File): Promise<{
       : file.name.replace(/\.json$/i, "");
 
   return { name: rawName, config: parsed };
+}
+
+/** Reads a whole-library backup produced by `exportLibraryAsJsonFile`. */
+export async function parseLibraryBackupFile(file: File): Promise<SavedPreset[]> {
+  const text = await file.text();
+  const presets = parseLibraryDocument(text);
+  if (presets.length === 0) {
+    throw new Error("The backup does not contain any presets.");
+  }
+  return presets;
 }

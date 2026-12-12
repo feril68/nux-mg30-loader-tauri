@@ -136,11 +136,23 @@ Open **AI SETTINGS** on the AI Loader page and choose a provider:
   backend's configured endpoint. Pull a model first with `ollama pull <model>`
   and start the service with `ollama serve` if it is not already running.
 
-AI settings, saved presets, generated JSON, and additional information are
-stored in the app's local web storage. The Gemini API key is stored there by
-the app and is not encrypted by the app; do not share the app profile or
-include secrets in source control. Prompts sent through Gemini go to Google's
-service; Ollama requests go to the local Ollama service. **COPY PROMPT FOR WEB
+## Where your patches live
+
+The preset library is a JSON file in the app's data directory
+(`%APPDATA%\<app>\presets.json` on Windows). Every change is written there
+immediately, with a recovery copy kept in web storage; if the file is missing on
+startup, a library from an earlier version is migrated into it automatically.
+
+For an off-machine backup, open the patch list and choose **BACKUP** — it writes
+every preset to `mg30-preset-library.json` in your Downloads folder. **RESTORE**
+merges such a file back in, keeping the newer copy of any preset that exists on
+both sides.
+
+AI settings, generated JSON, and additional information are stored in the app's
+local web storage. The Gemini API key is stored there by the app and is not
+encrypted by the app; do not share the app profile or include secrets in source
+control. Prompts sent through Gemini go to Google's service; Ollama requests go
+to the local Ollama service. **COPY PROMPT FOR WEB
 CHAT** only prepares a prompt for you to paste into a service of your choice.
 
 ## Preset JSON

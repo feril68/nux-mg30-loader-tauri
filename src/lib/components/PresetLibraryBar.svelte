@@ -23,6 +23,8 @@
     onPreview: () => void;
     onLoad: () => void;
     onImportFile: (file: File) => void;
+    onBackup: () => void;
+    onRestoreFile: (file: File) => void;
     onExport: () => void;
     onUndo: () => void;
     onRedo: () => void;
@@ -50,6 +52,8 @@
     onPreview,
     onLoad,
     onImportFile,
+    onBackup,
+    onRestoreFile,
     onExport,
     onUndo,
     onRedo,
@@ -57,6 +61,7 @@
   }: Props = $props();
 
   let fileInputRef: HTMLInputElement | null = null;
+  let restoreInputRef = $state<HTMLInputElement | null>(null);
   let dropdownRef: HTMLDivElement | null = null;
   let triggerRef = $state<HTMLButtonElement | null>(null);
   let menuRef = $state<HTMLDivElement | null>(null);
@@ -143,13 +148,23 @@
     isPresetMenuOpen = true;
     clearPendingDelete();
     if (openWithKeyboard) {
-      void tick().then(() => focusMenuItem(0));
+      void tick().then(focusInitialMenuItem);
     }
   }
 
   function menuItems(): HTMLElement[] {
     if (!menuRef) return [];
     return Array.from(menuRef.querySelectorAll<HTMLElement>("button:not(:disabled)"));
+  }
+
+  /** Land on the selected patch rather than the menu's library tools. */
+  function focusInitialMenuItem() {
+    const items = menuItems();
+    if (items.length === 0) return;
+    const selectedAction = menuRef?.querySelector<HTMLElement>(
+      ".preset-menu-row.selected button:not(:disabled)",
+    );
+    (selectedAction ?? items[0]).focus();
   }
 
   function focusMenuItem(index: number) {
@@ -188,6 +203,15 @@
     const file = input.files?.[0];
     if (file) {
       onImportFile(file);
+    }
+    input.value = "";
+  }
+
+  function handleRestoreChange(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      onRestoreFile(file);
     }
     input.value = "";
   }
@@ -243,8 +267,36 @@
         >
           <div class="preset-menu-heading">
             <span class="eyebrow">Patch library</span>
-            <span class="menu-count num">{String(savedPresets.length).padStart(2, "0")}</span>
+            <div class="menu-tools">
+              <button
+                type="button"
+                class="preset-action"
+                title="Write every saved preset to one backup file"
+                onkeydown={handleMenuKeydown}
+                onclick={onBackup}
+              >
+                BACKUP
+              </button>
+              <button
+                type="button"
+                class="preset-action"
+                title="Merge a library backup file into this library"
+                onkeydown={handleMenuKeydown}
+                onclick={() => restoreInputRef?.click()}
+              >
+                RESTORE
+              </button>
+              <span class="menu-count num">{String(savedPresets.length).padStart(2, "0")}</span>
+            </div>
           </div>
+          <input
+            bind:this={restoreInputRef}
+            data-testid="restore-input"
+            type="file"
+            accept=".json,application/json"
+            style="display: none"
+            onchange={handleRestoreChange}
+          />
           <div
             class="preset-menu-row"
             data-testid="preset-row"
@@ -530,11 +582,16 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 8px 12px;
+    padding: 6px 10px;
     border-bottom: 1px solid var(--line-soft);
     position: sticky;
     top: 0;
     background: #121516;
+  }
+  .menu-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
   .menu-count {
     font-size: 9.5px;

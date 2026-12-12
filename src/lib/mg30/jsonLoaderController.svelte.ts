@@ -88,8 +88,13 @@ export class JsonLoaderController {
       : DEFAULT_MG30_CHAIN,
   );
 
-  mount() {
-    presetLibrary.mount();
+  async mount() {
+    await presetLibrary.mount();
+
+    if (presetLibrary.loadWarning) {
+      mg30Store.notify("warning", presetLibrary.loadWarning);
+    }
+
     // Keep the patch bar coherent when a draft was restored: if it still
     // belongs to a saved preset, select that preset instead of "Default".
     if (this.initial.presetId && presetLibrary.findById(this.initial.presetId)) {
@@ -397,31 +402,87 @@ export class JsonLoaderController {
     });
   }
 
-  saveCurrentPreset() {
+  async saveCurrentPreset() {
     const config = this.warningState.parsedConfig;
     if (!config) {
       mg30Store.notify("warning", "Fix JSON errors before saving the preset");
       return;
     }
 
-    const result = presetLibrary.savePreset(config);
+    const result = await presetLibrary.savePreset(config);
     if (!result.ok) {
       mg30Store.notify(
         "warning",
-        `A preset called "${result.existingName}" already exists. Select it to overwrite, or use another name.`,
+        result.reason === "name-taken"
+          ? `A preset called "${result.existingName}" already exists. Select it to overwrite, or use another name.`
+          : `The library is full (${result.limit} presets). Delete one or export a backup first.`,
       );
       return;
     }
 
     this.setNewPresetBaseline(JSON.stringify(config, null, 4));
     mg30Store.setActivePreset(config, result.name);
+
+    if (result.warning) {
+      mg30Store.notify(
+        "warning",
+        `Saved "${result.name}" for this session, but the library file could not be written (${result.warning}). Use BACKUP in the patch list to export it now.`,
+      );
+      return;
+    }
+
     mg30Store.notify("success", `Saved "${result.name}"`);
   }
 
-  deleteSelectedPreset(presetId: string = presetLibrary.selectedPresetId) {
+  async deleteSelectedPreset(presetId: string = presetLibrary.selectedPresetId) {
     if (!presetId) return;
-    presetLibrary.deletePreset(presetId);
+    const report = await presetLibrary.deletePreset(presetId);
+    if (!report.ok) {
+      mg30Store.notify(
+        "warning",
+        `Deleted the preset here, but the library file could not be written (${report.message}).`,
+      );
+      return;
+    }
     mg30Store.notify("info", "Deleted preset from library");
+  }
+
+  /** Writes the whole library to a backup file the user can keep elsewhere. */
+  async backupLibrary() {
+    try {
+      const { path, count } = await presetLibrary.backupLibrary();
+      mg30Store.notify(
+        "success",
+        `Exported ${count} ${count === 1 ? "preset" : "presets"} to ${path}`,
+      );
+    } catch (err) {
+      mg30Store.notify(
+        "error",
+        `Backup failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  async restoreLibrary(file: File) {
+    try {
+      const { added, updated, report } = await presetLibrary.restoreLibrary(file);
+      if (!report.ok) {
+        mg30Store.notify(
+          "warning",
+          `Restored ${added + updated} presets here, but the library file could not be written (${report.message}).`,
+        );
+        return;
+      }
+      mg30Store.notify(
+        "success",
+        `Restored ${added} new and ${updated} updated ${added + updated === 1 ? "preset" : "presets"}`,
+      );
+    } catch (err) {
+      mg30Store.notify(
+        "error",
+        `Restore failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   async exportJson() {
@@ -441,10 +502,18 @@ export class JsonLoaderController {
   async importFile(file: File) {
     try {
       const { name, config } = await presetLibrary.readImportFile(file);
-      presetLibrary.adoptImportedPreset(name, config);
+      const { report } = await presetLibrary.adoptImportedPreset(name, config);
       this.setNewPresetBaseline(JSON.stringify(config, null, 4));
       mg30Store.liveCCEnabled = false;
       mg30Store.setActivePreset(config, name);
+
+      if (!report.ok) {
+        mg30Store.notify(
+          "warning",
+          `Imported "${name}" for preview, but the library file could not be written (${report.message}).`,
+        );
+        return;
+      }
       mg30Store.notify("success", `Imported "${name}" for preview`);
     } catch (err) {
       mg30Store.notify("error", err instanceof Error ? err.message : String(err));

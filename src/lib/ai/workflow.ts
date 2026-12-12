@@ -146,7 +146,7 @@ export async function runAiGenerateAndLoadWorkflow(
     if (operation.cancelled) return { ok: false };
 
     const autoTitle = buildAutoTitle(mode, createInput, refineInput);
-    const persisted = persistGeneratedPatch(autoTitle, generated);
+    const persisted = await persistGeneratedPatch(autoTitle, generated);
 
     if (operation.cancelled) return { ok: false };
 
@@ -159,6 +159,11 @@ export async function runAiGenerateAndLoadWorkflow(
         nextBaseConfigJson: mode === "refine" ? persisted.formattedJson : undefined,
         nextBasePresetLabel: mode === "refine" ? autoTitle : undefined,
       };
+    }
+
+    // A durability problem outranks the "loaded" confirmation.
+    if (persisted.warning) {
+      mg30Store.notify("warning", persisted.warning);
     }
 
     return {

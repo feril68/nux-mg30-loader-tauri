@@ -430,3 +430,118 @@ test("cancels a stalled AI generation and frees the app", async ({ page }) => {
   await expect(page.getByTestId("activity-notice")).toContainText("Cancelled");
   await expect(generate).toBeEnabled();
 });
+
+test("stores the library in the native file and reloads it from there", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
+  await page.getByPlaceholder("Preset name...").fill("Durable patch");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await expect(page.getByTestId("activity-notice")).toContainText('Saved "Durable patch"');
+
+  const stored = await page.evaluate(() => localStorage.getItem("__e2e_preset_library_file"));
+  expect(stored).toContain("Durable patch");
+
+  // Drop the Web-storage mirror: the reload must read the native file instead.
+  await page.evaluate(() => localStorage.removeItem("mg30_saved_presets_v1"));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  await page.getByTestId("preset-trigger").click();
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Durable patch" })).toBeVisible();
+});
+
+test("migrates a preset library that only exists in web storage", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mg30_saved_presets_v1",
+      JSON.stringify([
+        {
+          id: "legacy-1",
+          name: "Legacy patch",
+          config: {
+            reorderMode: "fast",
+            chainOrder: [
+              "noiseGate",
+              "compressor",
+              "efx",
+              "amp",
+              "ir",
+              "eq",
+              "mod",
+              "delay",
+              "reverb",
+            ],
+            wah: {},
+            noiseGate: {},
+            compressor: {},
+            efx: {},
+            amp: {},
+            ir: {},
+            eq: {},
+            mod: {},
+            delay: {},
+            reverb: {},
+          },
+          updatedAt: 1,
+        },
+      ]),
+    );
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  await page.getByTestId("preset-trigger").click();
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Legacy patch" })).toBeVisible();
+
+  await expect
+    .poll(async () =>
+      (await getTauriCalls(page)).some((call) => call.command === "preset_library_save"),
+    )
+    .toBe(true);
+  const migrated = await page.evaluate(() => localStorage.getItem("__e2e_preset_library_file"));
+  expect(migrated).toContain("Legacy patch");
+});
+
+test("backs up the library and restores a backup file", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
+  await page.getByPlaceholder("Preset name...").fill("Backed up patch");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await expect(page.getByTestId("activity-notice")).toContainText("Backed up patch");
+
+  await page.getByTestId("preset-trigger").click();
+  await page.getByRole("button", { name: "BACKUP" }).click();
+
+  await expect(page.getByTestId("activity-notice")).toContainText("Exported");
+  const backup = await page.evaluate(() =>
+    localStorage.getItem("__e2e_export:mg30-preset-library.json"),
+  );
+  expect(backup).toContain("Backed up patch");
+
+  await page.getByRole("button", { name: "RESTORE" }).click();
+  await page.getByTestId("restore-input").setInputFiles({
+    name: "mg30-preset-library.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 1,
+        presets: [
+          {
+            id: "restored-1",
+            name: "Restored patch",
+            config: offlineConfig,
+            updatedAt: 5,
+          },
+        ],
+      }),
+    ),
+  });
+
+  await expect(page.getByTestId("activity-notice")).toContainText("Restored 1 new");
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Restored patch" })).toBeVisible();
+});

@@ -2,30 +2,44 @@ import { saveAdditionalInfo, saveGeneratedJsonOutput } from "$lib/ai/storage";
 import type { GeneratedAiPayload } from "$lib/ai/generator";
 import { MG30_MESSAGES } from "$lib/mg30/constants";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
-import { type SavedPreset, savePresetToLibrary } from "$lib/mg30/presetLibrary";
+import type { SavedPreset } from "$lib/mg30/presetLibrary";
+import { upsertPreset } from "$lib/mg30/presetLibrary";
+import { presetRepository } from "$lib/mg30/presetRepository.svelte";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 
 export interface PersistedGeneratedPatch {
   formattedJson: string;
   savedPresets: SavedPreset[];
+  /** Set when the library could not be written to its durable store. */
+  warning?: string;
 }
 
 export type GeneratedPatchLoadResult = "loaded" | "saved-offline" | "failed";
 
-export function persistGeneratedPatch(
+export async function persistGeneratedPatch(
   name: string,
   generated: GeneratedAiPayload,
-): PersistedGeneratedPatch {
+): Promise<PersistedGeneratedPatch> {
   const notes = generated.additionalInfo?.trim() || "No additionalInfo was provided by AI.";
   const formattedJson = JSON.stringify({ ...generated.config, additionalInfo: notes }, null, 2);
 
   saveAdditionalInfo(notes);
   saveGeneratedJsonOutput(formattedJson);
-  const savedPresets = savePresetToLibrary(name, generated.config, notes);
+
+  const report = await presetRepository.persist(
+    upsertPreset(presetRepository.presets, name, generated.config, notes),
+  );
+
   // A freshly generated patch must win over an older editor draft.
   mg30Store.markExternalConfigUpdate();
 
-  return { formattedJson, savedPresets };
+  return {
+    formattedJson,
+    savedPresets: presetRepository.presets,
+    warning: report.ok
+      ? undefined
+      : `Saved "${name}" for this session, but the library file could not be written (${report.message}). Use BACKUP in the patch list to export it.`,
+  };
 }
 
 export async function loadGeneratedPatch(

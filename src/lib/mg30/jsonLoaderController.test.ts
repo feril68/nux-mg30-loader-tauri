@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
 import { JsonLoaderController } from "$lib/mg30/jsonLoaderController.svelte";
 import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
+import { presetRepository } from "$lib/mg30/presetRepository.svelte";
 import type { EditorDraft } from "$lib/mg30/draftStorage";
 
 const mocks = vi.hoisted(() => ({
@@ -318,7 +319,7 @@ describe("JSON loader controller", () => {
 
   it("previews a selected preset without enabling live CC and can explicitly load it", async () => {
     const controller = new JsonLoaderController();
-    presetLibrary.savedPresets = [
+    presetRepository.presets = [
       {
         id: "saved-1",
         name: "Saved preset",

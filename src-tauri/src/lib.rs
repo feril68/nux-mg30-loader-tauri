@@ -1,5 +1,6 @@
 mod ai;
 mod midi;
+mod presets;
 
 use midi::MidiState;
 use std::sync::Mutex;
@@ -36,6 +37,8 @@ pub fn run() {
             ai::ollama_generate,
             ai::gemini_generate,
             ai::get_chat_reasoning_template,
+            presets::preset_library_load,
+            presets::preset_library_save,
             save_preset_file
         ])
         .run(tauri::generate_context!())

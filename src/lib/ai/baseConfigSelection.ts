@@ -1,5 +1,6 @@
 import { loadGeneratedJsonOutput } from "$lib/ai/storage";
-import { type SavedPreset, loadSavedPresets } from "$lib/mg30/presetLibrary";
+import { type SavedPreset } from "$lib/mg30/presetLibrary";
+import { loadSavedPresets } from "$lib/mg30/presetRepository.svelte";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
 
 export interface BaseConfigSelection {

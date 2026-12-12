@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
 import { resolveBasePresetById, resolveInitialBaseConfig } from "$lib/ai/baseConfigSelection";
 import { saveGeneratedJsonOutput } from "$lib/ai/storage";
-import { savePresetToLibrary } from "$lib/mg30/presetLibrary";
+import { presetRepository } from "$lib/mg30/presetRepository.svelte";
+import type { SavedPreset } from "$lib/mg30/presetLibrary";
 
 const mockStore = vi.hoisted(() => ({
   activeConfig: null as object | null,
@@ -13,11 +14,19 @@ const mockStore = vi.hoisted(() => ({
 
 vi.mock("$lib/mg30/mg30State.svelte", () => ({ mg30Store: mockStore }));
 
+const savedPreset: SavedPreset = {
+  id: "saved-1",
+  name: "Saved preset",
+  config: DEFAULT_MG30_CONFIG,
+  updatedAt: 1,
+};
+
 describe("AI base config selection", () => {
   beforeEach(() => {
     localStorage.clear();
     mockStore.activeConfig = null;
     mockStore.activePresetName = "Active preset";
+    presetRepository.reset();
   });
 
   it("prefers current editor text unless forced to refresh", () => {
@@ -37,15 +46,15 @@ describe("AI base config selection", () => {
   });
 
   it("falls back to the saved preset when no active or generated config exists", () => {
-    const [saved] = savePresetToLibrary("Saved preset", DEFAULT_MG30_CONFIG);
+    presetRepository.presets = [savedPreset];
     const selection = resolveInitialBaseConfig("", true);
 
-    expect(selection.selectedBasePresetId).toBe(saved.id);
+    expect(selection.selectedBasePresetId).toBe(savedPreset.id);
     expect(selection.basePresetLabel).toBe("Saved preset");
   });
 
   it("resolves selected presets and falls back when an id is stale", () => {
-    const [saved] = savePresetToLibrary("Saved preset", DEFAULT_MG30_CONFIG);
+    const saved = savedPreset;
 
     expect(resolveBasePresetById(saved.id, [saved], "", "Current")).toMatchObject({
       basePresetLabel: "Saved preset",

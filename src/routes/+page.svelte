@@ -1,47 +1,48 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
-  import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
-  import PresetLibraryBar from '$lib/components/PresetLibraryBar.svelte'
-  import SignalChainStrip from '$lib/components/SignalChainStrip.svelte'
-  import BlockEditorDrawer from '$lib/components/BlockEditorDrawer.svelte'
-  import { mg30Store } from '$lib/mg30/mg30State.svelte'
-  import { JsonLoaderController } from '$lib/mg30/jsonLoaderController.svelte'
+  import { onMount } from "svelte";
+  import MG30PageLayout from "$lib/components/MG30PageLayout.svelte";
+  import MG30FooterActions from "$lib/components/MG30FooterActions.svelte";
+  import PresetLibraryBar from "$lib/components/PresetLibraryBar.svelte";
+  import SignalChainStrip from "$lib/components/SignalChainStrip.svelte";
+  import BlockEditorDrawer from "$lib/components/BlockEditorDrawer.svelte";
+  import { mg30Store } from "$lib/mg30/mg30State.svelte";
+  import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
+  import { JsonLoaderController } from "$lib/mg30/jsonLoaderController.svelte";
 
-  const ctrl = $state(new JsonLoaderController())
+  const ctrl = $state(new JsonLoaderController());
 
   onMount(() => {
-    ctrl.mount()
-  })
+    ctrl.mount();
+  });
 
   $effect(() => {
-    ctrl.syncActivePreset()
-  })
+    ctrl.syncActivePreset();
+  });
 
   // Persist the editor draft so page changes and app restarts cannot discard
   // unsaved work. Reading these values inside persistDraft() is what makes the
   // effect re-run on every edit.
   $effect(() => {
-    ctrl.persistDraft()
-  })
+    ctrl.persistDraft();
+  });
 
   let editorStats = $derived.by(() => {
-    const text = ctrl.jsonText ?? ''
-    const lines = text.length ? text.split('\n').length : 0
-    const bytes = new TextEncoder().encode(text).length
-    const size = bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} kB` : `${bytes} B`
-    return `${lines} ln · ${size}`
-  })
+    const text = ctrl.jsonText ?? "";
+    const lines = text.length ? text.split("\n").length : 0;
+    const bytes = new TextEncoder().encode(text).length;
+    const size = bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} kB` : `${bytes} B`;
+    return `${lines} ln · ${size}`;
+  });
 </script>
 
 <MG30PageLayout title="MG-30 : JSON LOADER">
   {#snippet content()}
     <PresetLibraryBar
-      savedPresets={ctrl.presets.savedPresets}
-      bind:selectedPresetId={ctrl.presets.selectedPresetId}
-      bind:presetNameInput={ctrl.presets.presetNameInput}
-      disabledSelect={mg30Store.appState === 'loading'}
-      disableActions={mg30Store.appState === 'loading'}
+      savedPresets={presetLibrary.savedPresets}
+      bind:selectedPresetId={presetLibrary.selectedPresetId}
+      bind:presetNameInput={presetLibrary.presetNameInput}
+      disabledSelect={mg30Store.appState === "loading"}
+      disableActions={mg30Store.appState === "loading"}
       disableLoad={!mg30Store.isConnected}
       isConnected={mg30Store.isConnected}
       isLiveCCEnabled={mg30Store.liveCCEnabled}
@@ -51,7 +52,7 @@
       canRedo={ctrl.canRedo}
       canReset={ctrl.canReset}
       onSelectPreset={(id) => ctrl.selectPreset(id)}
-      onNameInput={(name) => (ctrl.presets.presetNameInput = name)}
+      onNameInput={(name) => (presetLibrary.presetNameInput = name)}
       onSave={() => ctrl.saveCurrentPreset()}
       onDelete={(id) => ctrl.deleteSelectedPreset(id)}
       onPreview={() => ctrl.previewSelectedPreset()}
@@ -67,7 +68,7 @@
       parsedConfig={ctrl.warningState.parsedConfig}
       selectedBlock={ctrl.selectedBlock}
       onSelectBlock={(block) => (ctrl.selectedBlock = block)}
-      onReorder={(src, dst) => ctrl.reorderChain(src, dst)}
+      onReorder={(src, dst) => ctrl.blocks.reorderChain(src, dst)}
     />
     {#if ctrl.selectedBlock && ctrl.warningState.parsedConfig}
       <BlockEditorDrawer
@@ -76,11 +77,11 @@
         isConnected={mg30Store.isConnected}
         isLiveCCEnabled={mg30Store.liveCCEnabled}
         onClose={() => (ctrl.selectedBlock = null)}
-        onModelChange={(block, model) => ctrl.changeBlockModel(block, model)}
-        onSwapToggle={(block, nextSwap) => ctrl.toggleSwap(block, nextSwap)}
-        onIrMicChange={(field, value) => ctrl.changeIrMic(field, value)}
-        onSliderInput={(block, key, val) => ctrl.changeBlockParam(block, key, val, false)}
-        onSliderCommit={() => ctrl.commitSliderHistory()}
+        onModelChange={(block, model) => ctrl.blocks.changeBlockModel(block, model)}
+        onSwapToggle={(block, nextSwap) => ctrl.blocks.toggleSwap(block, nextSwap)}
+        onIrMicChange={(field, value) => ctrl.blocks.changeIrMic(field, value)}
+        onSliderInput={(block, key, val) => ctrl.blocks.changeBlockParam(block, key, val, false)}
+        onSliderCommit={() => ctrl.blocks.commitSliderHistory()}
       />
     {/if}
     <div class="editor-container">
@@ -98,7 +99,11 @@
         </div>
         <div class="editor-bar-right">
           <span class="editor-stats num">{editorStats}</span>
-          <button type="button" class="btn btn--small btn--ghost format-btn" onclick={() => ctrl.tryFormatEditorJson()}>
+          <button
+            type="button"
+            class="btn btn--small btn--ghost format-btn"
+            onclick={() => ctrl.tryFormatEditorJson()}
+          >
             FORMAT
           </button>
         </div>
@@ -110,16 +115,15 @@
         onpaste={(e) => ctrl.handlePaste(e)}
         onblur={() => ctrl.tryFormatEditorJson()}
         onkeydown={(e) => ctrl.handleEditorKeydown(e)}
-        aria-label="Patch JSON"
-      ></textarea>
+        aria-label="Patch JSON"></textarea>
       <div class="editor-meta">
         <div
           class="editor-warning"
           class:is-visible={!!ctrl.warningState.message}
-          class:is-error={ctrl.warningState.level === 'error'}
-          class:is-warning={ctrl.warningState.level === 'warning'}
+          class:is-error={ctrl.warningState.level === "error"}
+          class:is-warning={ctrl.warningState.level === "warning"}
         >
-          {ctrl.warningState.message || '\u00A0'}
+          {ctrl.warningState.message || "\u00A0"}
         </div>
         <div class="editor-hint">
           Click block: sliders · Drag: reorder · Undo/Redo: Ctrl+Z/Y · Format: Ctrl+Shift+F
@@ -133,7 +137,7 @@
       resetLabel="BYPASS ALL"
       disableReset={!mg30Store.isConnected ||
         mg30Store.isResettingBypass ||
-        mg30Store.appState === 'loading'}
+        mg30Store.appState === "loading"}
       disableLoad={!ctrl.canLoadToDevice}
       onReset={() => mg30Store.resetAllBypass()}
       onLoad={() => ctrl.loadToDevice()}
@@ -236,7 +240,7 @@
     min-width: 0;
   }
   .editor-warning::before {
-    content: '';
+    content: "";
     width: 5px;
     height: 5px;
     flex: none;

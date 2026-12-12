@@ -70,10 +70,7 @@ export const BYPASS_SYNC_SYSEX: number[] = [
   ...SYSEX_FIXED_TAIL,
 ];
 
-export const SWAP_ACTIVATION_BY_BLOCK: Record<
-  SwappableBlock,
-  SwapActivationConfig
-> = {
+export const SWAP_ACTIVATION_BY_BLOCK: Record<SwappableBlock, SwapActivationConfig> = {
   compressor: {
     selectValue: 68,
     knobValues: [90, 50, 0, 0],
@@ -120,13 +117,7 @@ export function buildChainSysExFromOrder(
   command: number = 0x02,
 ): number[] {
   const chainPayload = chainOrder.map((block) => CHAIN_BLOCK_CODE[block]);
-  return [
-    ...SYSEX_MANUFACTURER_PREFIX,
-    command,
-    SYSEX_PAGE,
-    ...chainPayload,
-    ...SYSEX_FIXED_TAIL,
-  ];
+  return [...SYSEX_MANUFACTURER_PREFIX, command, SYSEX_PAGE, ...chainPayload, ...SYSEX_FIXED_TAIL];
 }
 
 export function formatSysExHex(bytes: number[]): string {
@@ -156,9 +147,7 @@ export function resolveChainOrder(
     const uniqueExplicitOrder = [...new Set(fromChainOrder)];
     return [
       ...uniqueExplicitOrder,
-      ...MOVABLE_CHAIN_BLOCKS.filter(
-        (block) => !uniqueExplicitOrder.includes(block),
-      ),
+      ...MOVABLE_CHAIN_BLOCKS.filter((block) => !uniqueExplicitOrder.includes(block)),
     ];
   }
 
@@ -182,11 +171,7 @@ export function buildStepwiseChainOrders(
   const currentOrder = [...MOVABLE_CHAIN_BLOCKS];
   const sequence: EffectBlock[][] = [];
 
-  for (
-    let targetIndex = 0;
-    targetIndex < targetOrder.length;
-    targetIndex += 1
-  ) {
+  for (let targetIndex = 0; targetIndex < targetOrder.length; targetIndex += 1) {
     const block = targetOrder[targetIndex];
     let currentIndex = currentOrder.indexOf(block);
 

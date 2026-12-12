@@ -13,10 +13,7 @@ async function installTauriMock(page: Page): Promise<void> {
     Object.defineProperty(window, "__TAURI_INTERNALS__", {
       configurable: true,
       value: {
-        invoke: async (
-          command: string,
-          args?: Record<string, unknown>,
-        ): Promise<unknown> => {
+        invoke: async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
           calls.push({ command, args });
           switch (command) {
             case "midi_list":
@@ -57,8 +54,7 @@ async function installTauriMock(page: Page): Promise<void> {
                   delay: {},
                   reverb: {},
                   ir: {},
-                  additionalInfo:
-                    "### Generated E2E details\\n- **Amp Model**: `agl`",
+                  additionalInfo: "### Generated E2E details\\n- **Amp Model**: `agl`",
                 }),
               };
             default:
@@ -97,14 +93,10 @@ test.beforeEach(async ({ page }) => {
   await installTauriMock(page);
 });
 
-test("edits a block model and validates JSON in the device editor", async ({
-  page,
-}) => {
+test("edits a block model and validates JSON in the device editor", async ({ page }) => {
   await page.goto("/");
 
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
   await expect(page.locator(".status-badge")).toContainText("MG-30 Connected");
 
   await page.locator('[data-chain-block="amp"]').click();
@@ -112,14 +104,10 @@ test("edits a block model and validates JSON in the device editor", async ({
   await modelSelect.selectOption("jazzClean");
 
   const editor = page.locator(".json-area");
-  await expect
-    .poll(async () => JSON.parse(await editor.inputValue()).amp.name)
-    .toBe("jazzClean");
+  await expect.poll(async () => JSON.parse(await editor.inputValue()).amp.name).toBe("jazzClean");
 
   await editor.fill("{");
-  await expect(page.locator(".editor-warning")).toContainText(
-    "Invalid JSON format",
-  );
+  await expect(page.locator(".editor-warning")).toContainText("Invalid JSON format");
   await expect(
     page.getByRole("contentinfo").getByRole("button", {
       name: "LOAD TO DEVICE",
@@ -127,27 +115,13 @@ test("edits a block model and validates JSON in the device editor", async ({
   ).toBeDisabled();
 });
 
-test("loads a valid editor configuration through the mocked MIDI bridge", async ({
-  page,
-}) => {
+test("loads a valid editor configuration through the mocked MIDI bridge", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
 
   const minimalConfig = {
     reorderMode: "fast",
-    chainOrder: [
-      "noiseGate",
-      "compressor",
-      "efx",
-      "amp",
-      "ir",
-      "eq",
-      "mod",
-      "delay",
-      "reverb",
-    ],
+    chainOrder: ["noiseGate", "compressor", "efx", "amp", "ir", "eq", "mod", "delay", "reverb"],
     wah: {},
     compressor: {},
     efx: {},
@@ -160,43 +134,24 @@ test("loads a valid editor configuration through the mocked MIDI bridge", async 
     ir: {},
   };
   await page.locator(".json-area").fill(JSON.stringify(minimalConfig));
-  await page
-    .getByRole("contentinfo")
-    .getByRole("button", { name: "LOAD TO DEVICE" })
-    .click();
+  await page.getByRole("contentinfo").getByRole("button", { name: "LOAD TO DEVICE" }).click();
 
   await expect
-    .poll(async () =>
-      (await getTauriCalls(page)).some((call) => call.command === "midi_send"),
-    )
+    .poll(async () => (await getTauriCalls(page)).some((call) => call.command === "midi_send"))
     .toBe(true);
   await expect(page.locator(".status-badge")).toContainText("MG-30 Connected", {
     timeout: 15_000,
   });
 });
 
-test("previews presets without live CC, then loads and groups slider undo", async ({
-  page,
-}) => {
+test("previews presets without live CC, then loads and groups slider undo", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
   await expect(page.locator(".status-badge")).toContainText("MG-30 Connected");
 
   const testConfig = {
     reorderMode: "fast",
-    chainOrder: [
-      "noiseGate",
-      "compressor",
-      "efx",
-      "amp",
-      "ir",
-      "eq",
-      "mod",
-      "delay",
-      "reverb",
-    ],
+    chainOrder: ["noiseGate", "compressor", "efx", "amp", "ir", "eq", "mod", "delay", "reverb"],
     wah: {},
     compressor: {},
     efx: {},
@@ -223,23 +178,15 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   await page.getByPlaceholder("Preset name...").fill("Preview test");
   await page.getByRole("button", { name: "SAVE", exact: true }).click();
   await page.locator(".preset-dropdown-trigger").click();
-  const presetRow = page
-    .locator(".preset-menu-row")
-    .filter({ hasText: "Preview test" });
+  const presetRow = page.locator(".preset-menu-row").filter({ hasText: "Preview test" });
   await expect(presetRow).toBeVisible();
   await presetRow.click();
-  await expect(page.locator(".preset-dropdown-trigger")).toContainText(
-    "Default preset",
-  );
+  await expect(page.locator(".preset-dropdown-trigger")).toContainText("Default preset");
   await presetRow.getByRole("button", { name: "Preview Preview test" }).click();
-  await expect(page.locator(".preset-dropdown-trigger")).toContainText(
-    "Preview test",
-  );
+  await expect(page.locator(".preset-dropdown-trigger")).toContainText("Preview test");
   await expect(page.locator(".live-state")).toContainText("PREVIEW");
   await expect(page.locator(".live-state")).toContainText("LOAD TO DEVICE");
-  await expect(page.locator(".status-notice")).toContainText(
-    "Load to device to enable LIVE CC",
-  );
+  await expect(page.locator(".status-notice")).toContainText("Load to device to enable LIVE CC");
 
   await page.locator('[data-chain-block="amp"]').click();
   const slider = page.locator('.sliders-grid input[type="range"]').first();
@@ -258,14 +205,11 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   await slider.dispatchEvent("change");
 
   const editor = page.locator(".json-area");
-  const readBass = async () =>
-    Number(
-      JSON.parse(await editor.inputValue()).amp.parameter.bass,
-    );
+  const readBass = async () => Number(JSON.parse(await editor.inputValue()).amp.parameter.bass);
   await expect.poll(readBass).toBe(originalBass + 10);
-  expect(
-    (await getTauriCalls(page)).filter((call) => call.command === "midi_send"),
-  ).toHaveLength(initialMidiSendCount);
+  expect((await getTauriCalls(page)).filter((call) => call.command === "midi_send")).toHaveLength(
+    initialMidiSendCount,
+  );
 
   await page.getByRole("button", { name: "UNDO" }).click();
   await expect.poll(readBass).toBe(originalBass);
@@ -290,9 +234,8 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   }, originalBass + 1);
   await slider.dispatchEvent("change");
   await expect
-    .poll(async () =>
-      (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
-        .length,
+    .poll(
+      async () => (await getTauriCalls(page)).filter((call) => call.command === "midi_send").length,
     )
     .toBeGreaterThan(loadedMidiSendCount);
 
@@ -305,9 +248,8 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   });
   await expect.poll(readBass).toBe(originalBass);
   await expect
-    .poll(async () =>
-      (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
-        .length,
+    .poll(
+      async () => (await getTauriCalls(page)).filter((call) => call.command === "midi_send").length,
     )
     .toBeGreaterThan(beforeUndoSendCount);
 
@@ -320,9 +262,8 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   });
   await expect.poll(readBass).toBe(originalBass + 1);
   await expect
-    .poll(async () =>
-      (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
-        .length,
+    .poll(
+      async () => (await getTauriCalls(page)).filter((call) => call.command === "midi_send").length,
     )
     .toBeGreaterThan(beforeRedoSendCount);
 
@@ -331,26 +272,21 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   ).length;
   await page.getByRole("button", { name: "REVERT", exact: true }).click();
   await expect(page.locator(".status-notice")).toContainText(
-    'Reloaded "Preview test" to MG-30',
+    'Reloaded "Preview test" to the MG-30',
     { timeout: 20_000 },
   );
   expect(
-    (await getTauriCalls(page)).filter((call) => call.command === "midi_send")
-      .length,
+    (await getTauriCalls(page)).filter((call) => call.command === "midi_send").length,
   ).toBeGreaterThan(beforeResetSendCount);
   await expect.poll(readBass).toBe(originalBass);
 });
 
 test("navigates to AI Loader and copies a web-chat prompt", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
   await page.getByRole("button", { name: "AI Loader" }).click();
 
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
   await page.getByLabel("Song Name *").fill("Song");
   await page.getByLabel("Artist Name").fill("Artist");
   await page.getByLabel("Instrument Name *").fill("Guitar");
@@ -371,9 +307,7 @@ test("navigates to AI Loader and copies a web-chat prompt", async ({ page }) => 
     .toBe("Tone for Song by Artist, on Guitar. Warm clean tone");
 
   expect(
-    (await getTauriCalls(page)).some(
-      (call) => call.command === "get_chat_reasoning_template",
-    ),
+    (await getTauriCalls(page)).some((call) => call.command === "get_chat_reasoning_template"),
   ).toBe(true);
 });
 
@@ -391,23 +325,15 @@ test("opens AI info after generating and loading a patch", async ({ page }) => {
   });
 
   await page.goto("/ai-loader");
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
   await page.getByLabel("Song Name *").fill("Test Song");
   await page.getByLabel("Instrument Name *").fill("Guitar");
   await page.getByRole("button", { name: "GENERATE & LOAD TO DEVICE" }).click();
 
   await expect(page).toHaveURL(/\/ai-info$/, { timeout: 20_000 });
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : AI ADDITIONAL INFO" }),
-  ).toBeVisible();
-  await expect(page.locator(".markdown-text h3")).toHaveText(
-    "Generated E2E details",
-  );
-  await expect(page.locator(".markdown-text li strong")).toHaveText(
-    "Amp Model",
-  );
+  await expect(page.getByRole("heading", { name: "MG-30 : AI ADDITIONAL INFO" })).toBeVisible();
+  await expect(page.locator(".markdown-text h3")).toHaveText("Generated E2E details");
+  await expect(page.locator(".markdown-text li strong")).toHaveText("Amp Model");
   await expect(page.locator(".markdown-text li code")).toHaveText("agl");
   await page.getByRole("button", { name: "JSON OUTPUT" }).click();
   await expect(page.locator(".json-text")).toContainText('"amp"');
@@ -415,17 +341,7 @@ test("opens AI info after generating and loading a patch", async ({ page }) => {
 
 const offlineConfig = {
   reorderMode: "fast",
-  chainOrder: [
-    "noiseGate",
-    "compressor",
-    "efx",
-    "amp",
-    "ir",
-    "eq",
-    "mod",
-    "delay",
-    "reverb",
-  ],
+  chainOrder: ["noiseGate", "compressor", "efx", "amp", "ir", "eq", "mod", "delay", "reverb"],
   wah: {},
   noiseGate: {},
   compressor: {},
@@ -454,12 +370,8 @@ test("stays usable when the pedal is not connected", async ({ page }) => {
   await page.goto("/");
 
   // The shell renders instead of the boot overlay…
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
-  ).toBeVisible();
-  await expect(page.locator(".device-banner")).toContainText(
-    "MG-30 not connected",
-  );
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+  await expect(page.locator(".device-banner")).toContainText("MG-30 not connected");
   await expect(page.locator(".status-badge")).toContainText("Disconnected");
 
   // …device actions are unavailable…
@@ -474,86 +386,63 @@ test("stays usable when the pedal is not connected", async ({ page }) => {
   await page.getByPlaceholder("Preset name...").fill("Offline patch");
   await page.getByRole("button", { name: "SAVE", exact: true }).click();
   await page.locator(".preset-dropdown-trigger").click();
-  await expect(
-    page.locator(".preset-menu-row").filter({ hasText: "Offline patch" }),
-  ).toBeVisible();
+  await expect(page.locator(".preset-menu-row").filter({ hasText: "Offline patch" })).toBeVisible();
 });
 
-test("keeps unsaved editor text when navigating away and back", async ({
-  page,
-}) => {
+test("keeps unsaved editor text when navigating away and back", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
 
   const editor = page.locator(".json-area");
-  await editor.fill(
-    JSON.stringify({ ...offlineConfig, amp: { name: "draftAmp" } }, null, 4),
-  );
+  await editor.fill(JSON.stringify({ ...offlineConfig, amp: { name: "draftAmp" } }, null, 4));
   await editor.blur();
   const expectedDraft = await editor.inputValue();
   await expect(page.locator(".dirty-flag")).toBeVisible();
 
   await page.getByRole("button", { name: "AI Loader" }).click();
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
   await page.getByRole("button", { name: "JSON Loader" }).click();
 
   await expect(page.locator(".json-area")).toHaveValue(expectedDraft);
   await expect(page.locator(".dirty-flag")).toBeVisible();
 });
 
-test("requires confirmation before deleting a saved preset", async ({
-  page,
-}) => {
+test("requires confirmation before deleting a saved preset", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
 
   await page.locator(".json-area").fill(JSON.stringify(offlineConfig));
   await page.getByPlaceholder("Preset name...").fill("Guarded preset");
   await page.getByRole("button", { name: "SAVE", exact: true }).click();
   await page.locator(".preset-dropdown-trigger").click();
 
-  const row = page
-    .locator(".preset-menu-row")
-    .filter({ hasText: "Guarded preset" });
+  const row = page.locator(".preset-menu-row").filter({ hasText: "Guarded preset" });
   await row.getByRole("button", { name: "Delete Guarded preset" }).click();
 
   // First click only arms the button.
-  await expect(
-    row.getByRole("button", { name: "Confirm delete Guarded preset" }),
-  ).toBeVisible();
+  await expect(row.getByRole("button", { name: "Confirm delete Guarded preset" })).toBeVisible();
   await expect(row).toBeVisible();
 
-  await row
-    .getByRole("button", { name: "Confirm delete Guarded preset" })
-    .click();
-  await expect(
-    page.locator(".preset-menu-row").filter({ hasText: "Guarded preset" }),
-  ).toHaveCount(0);
+  await row.getByRole("button", { name: "Confirm delete Guarded preset" }).click();
+  await expect(page.locator(".preset-menu-row").filter({ hasText: "Guarded preset" })).toHaveCount(
+    0,
+  );
 });
 
 test("refuses to overwrite another preset by name", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "MG-30 : JSON LOADER" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
 
   await page.locator(".json-area").fill(JSON.stringify(offlineConfig));
   await page.getByPlaceholder("Preset name...").fill("Taken name");
   await page.getByRole("button", { name: "SAVE", exact: true }).click();
 
   // A second, different patch tries to reuse the name while nothing is selected.
-  await page.locator(".json-area").fill(
-    JSON.stringify({ ...offlineConfig, amp: { name: "starlift" } }),
-  );
+  await page
+    .locator(".json-area")
+    .fill(JSON.stringify({ ...offlineConfig, amp: { name: "starlift" } }));
   await page.getByPlaceholder("Preset name...").fill("Taken name");
   await page.getByRole("button", { name: "SAVE", exact: true }).click();
 
   await expect(page.locator(".status-notice")).toContainText("already exists");
 });
-

@@ -69,11 +69,7 @@ describe("MG30Controller", () => {
     controller.setBlockModel("compressor", "studioComp");
     controller.setParam("compressor", "studioComp", "threshold", 50);
 
-    const model = resolveModelSelection(
-      "compressor",
-      "studioComp",
-      "compressor",
-    );
+    const model = resolveModelSelection("compressor", "studioComp", "compressor");
     const parameter = resolveParameterChange(
       "compressor",
       "studioComp",
@@ -81,16 +77,8 @@ describe("MG30Controller", () => {
       50,
       "compressor",
     );
-    expect(midi.send).toHaveBeenNthCalledWith(1, [
-      0xb0,
-      model?.cc,
-      model?.value,
-    ]);
-    expect(midi.send).toHaveBeenNthCalledWith(2, [
-      0xb0,
-      parameter?.cc,
-      parameter?.value,
-    ]);
+    expect(midi.send).toHaveBeenNthCalledWith(1, [0xb0, model?.cc, model?.value]);
+    expect(midi.send).toHaveBeenNthCalledWith(2, [0xb0, parameter?.cc, parameter?.value]);
   });
 
   it("serializes bypass reset before configuration loading", async () => {
@@ -115,29 +103,21 @@ describe("MG30Controller", () => {
     expect(sent[10]).toEqual(BYPASS_SYNC_SYSEX);
 
     const model = resolveModelSelection("noiseGate", "noiseGate", "noiseGate");
-    const parameter = resolveParameterChange(
-      "noiseGate",
-      "noiseGate",
-      "sens",
-      32,
-      "noiseGate",
-    );
+    const parameter = resolveParameterChange("noiseGate", "noiseGate", "sens", 32, "noiseGate");
     expect(sent[11]).toEqual([0xb0, model?.cc, model?.value]);
     expect(sent[12]).toEqual([0xb0, parameter?.cc, parameter?.value]);
     expect(sent.slice(13)).toEqual(
-      buildChainSysExVariants(
-        [
-          "noiseGate",
-          "compressor",
-          "efx",
-          "amp",
-          "ir",
-          "eq",
-          "mod",
-          "delay",
-          "reverb",
-        ],
-      ).map(({ bytes }) => bytes),
+      buildChainSysExVariants([
+        "noiseGate",
+        "compressor",
+        "efx",
+        "amp",
+        "ir",
+        "eq",
+        "mod",
+        "delay",
+        "reverb",
+      ]).map(({ bytes }) => bytes),
     );
   });
 
@@ -171,8 +151,7 @@ describe("MG30Controller", () => {
 
     const model = resolveModelSelection("compressor", "rcBoost", "efx");
     const modelCommandIndex = sent.findIndex(
-      (data) =>
-        data[0] === 0xb0 && data[1] === model?.cc && data[2] === model?.value,
+      (data) => data[0] === 0xb0 && data[1] === model?.cc && data[2] === model?.value,
     );
     expect(modelCommandIndex).toBeGreaterThan(selectCommandIndex);
   });
@@ -187,9 +166,7 @@ describe("MG30Controller", () => {
     });
 
     const reset = controller.resetAllBlocksToBypass();
-    const resetError = expect(reset).rejects.toThrow(
-      "transport rejected bypass sync",
-    );
+    const resetError = expect(reset).rejects.toThrow("transport rejected bypass sync");
     const load = controller.loadConfig({
       noiseGate: { name: "noiseGate" },
       chainOrder: ["amp", "noiseGate"],

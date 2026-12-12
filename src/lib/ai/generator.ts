@@ -1,12 +1,8 @@
 import type { MG30FullConfig } from "../mg30/types/mg30";
 import type { AISettings } from "./storage";
 import { MODEL_BASE_DICT, KNOB_SCALE } from "../mg30/constants";
-import { api } from "../api";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  getMG30ValidationIssues,
-  isMG30FullConfigLike,
-} from "../mg30/mg30JsonValidation";
+import { getMG30ValidationIssues, isMG30FullConfigLike } from "../mg30/mg30JsonValidation";
 
 export type GeneratedAiPayload = {
   config: MG30FullConfig;
@@ -65,20 +61,9 @@ async function buildPrompt(
 ): Promise<string> {
   try {
     const rawTemplate = await invoke<string>("get_chat_template");
-    return fillChatTemplate(
-      rawTemplate,
-      songName,
-      artistName,
-      instrumentName,
-      additionalInfo,
-    );
+    return fillChatTemplate(rawTemplate, songName, artistName, instrumentName, additionalInfo);
   } catch {
-    return buildFallbackPrompt(
-      songName,
-      artistName,
-      instrumentName,
-      additionalInfo,
-    );
+    return buildFallbackPrompt(songName, artistName, instrumentName, additionalInfo);
   }
 }
 
@@ -129,8 +114,7 @@ function normalizeGeneratedPayload(parsed: unknown): GeneratedAiPayload {
     throw new Error("AI response root must be a JSON object.");
   }
 
-  const additionalInfo =
-    typeof parsed.additionalInfo === "string" ? parsed.additionalInfo : "";
+  const additionalInfo = typeof parsed.additionalInfo === "string" ? parsed.additionalInfo : "";
 
   const configCandidate: Record<string, unknown> = { ...parsed };
   delete configCandidate.additionalInfo;
@@ -155,29 +139,23 @@ async function runPromptAgainstProvider(
   prompt: string,
   settings: AISettings,
 ): Promise<GeneratedAiPayload> {
-  let rawResponse = "";
+  const res =
+    settings.provider === "gemini"
+      ? await invoke<{ response: string }>("gemini_generate", {
+          payload: {
+            apiKey: settings.geminiApiKey.trim(),
+            model: settings.geminiModel.trim() || "gemini-2.5-flash",
+            prompt,
+          },
+        })
+      : await invoke<{ response: string }>("ollama_generate", {
+          payload: {
+            model: settings.ollamaModel.trim() || "mg30-ai",
+            prompt,
+          },
+        });
 
-  if (settings.provider === "gemini") {
-    const res = await invoke<{ response: string }>("gemini_generate", {
-      payload: {
-        apiKey: settings.geminiApiKey.trim(),
-        model: settings.geminiModel.trim() || "gemini-2.5-flash",
-        prompt,
-      },
-    });
-    rawResponse = res.response;
-  } else {
-    const res = await invoke<{ response: string }>("ollama_generate", {
-      payload: {
-        model: settings.ollamaModel.trim() || "mg30-ai",
-        prompt,
-      },
-    });
-    rawResponse = res.response;
-  }
-
-  const jsonStr = extractJsonObject(rawResponse);
-  const parsed = JSON.parse(jsonStr) as unknown;
+  const parsed = JSON.parse(extractJsonObject(res.response)) as unknown;
   return normalizeGeneratedPayload(parsed);
 }
 
@@ -189,12 +167,7 @@ export function useOllama() {
     additionalInfo: string,
     settings: AISettings,
   ): Promise<GeneratedAiPayload> {
-    const prompt = await buildPrompt(
-      songName,
-      artistName,
-      instrumentName,
-      additionalInfo,
-    );
+    const prompt = await buildPrompt(songName, artistName, instrumentName, additionalInfo);
     return runPromptAgainstProvider(prompt, settings);
   }
 
@@ -204,11 +177,7 @@ export function useOllama() {
     settings: AISettings,
     contextNotes = "",
   ): Promise<GeneratedAiPayload> {
-    const prompt = buildRefinePrompt(
-      currentConfig,
-      refinementInstruction,
-      contextNotes,
-    );
+    const prompt = buildRefinePrompt(currentConfig, refinementInstruction, contextNotes);
     return runPromptAgainstProvider(prompt, settings);
   }
 
@@ -223,20 +192,9 @@ export async function buildWebChatPrompt(
 ): Promise<string> {
   try {
     const rawTemplate = await invoke<string>("get_chat_reasoning_template");
-    return fillChatTemplate(
-      rawTemplate,
-      songName,
-      artistName,
-      instrumentName,
-      additionalInfo,
-    );
+    return fillChatTemplate(rawTemplate, songName, artistName, instrumentName, additionalInfo);
   } catch {
-    return buildFallbackPrompt(
-      songName,
-      artistName,
-      instrumentName,
-      additionalInfo,
-    );
+    return buildFallbackPrompt(songName, artistName, instrumentName, additionalInfo);
   }
 }
 

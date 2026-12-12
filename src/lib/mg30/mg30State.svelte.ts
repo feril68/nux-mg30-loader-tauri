@@ -1,15 +1,21 @@
 import { MG30Controller } from "./MG30Controller";
 import { wait } from "$lib/utils/delay";
 import { MG30_MESSAGES } from "$lib/mg30/constants";
+import type { Activity, ActivityKind } from "$lib/mg30/activity";
 import type { EffectBlock, MG30FullConfig } from "./types/mg30";
 import { saveGeneratedJsonOutput } from "../ai/storage";
 
-export type AppState = "initializing" | "ready" | "loading";
+/** "booting" only covers the first device search; the shell is usable after. */
+export type AppState = "booting" | "ready" | "loading";
+
+export type ConnectionState = "searching" | "connected" | "disconnected";
 
 class MG30Store {
-  appState = $state<AppState>("initializing");
-  status = $state<string>(MG30_MESSAGES.searching);
-  isConnected = $state<boolean>(false);
+  appState = $state<AppState>("booting");
+  connection = $state<ConnectionState>("searching");
+  /** Latest user-facing message; null when there is nothing to report. */
+  activity = $state<Activity | null>(null);
+
   liveCCEnabled = $state<boolean>(false);
   isResettingBypass = $state<boolean>(false);
 
@@ -18,8 +24,18 @@ class MG30Store {
   /** When a patch was pushed in from outside the editor (preset, AI, device). */
   activeConfigUpdatedAt = $state<number>(0);
 
+  isConnected = $derived(this.connection === "connected");
+
   private controller = new MG30Controller();
   private isConnecting = false;
+
+  notify(kind: ActivityKind, text: string) {
+    this.activity = { kind, text, at: Date.now() };
+  }
+
+  dismissActivity() {
+    this.activity = null;
+  }
 
   setActivePreset(
     config: MG30FullConfig,
@@ -44,41 +60,35 @@ class MG30Store {
     this.activeConfigUpdatedAt = Date.now();
   }
 
+  private syncConnectionState() {
+    const connected = this.controller.isConnected;
+    this.connection = connected ? "connected" : "disconnected";
+    if (!connected) {
+      this.liveCCEnabled = false;
+    }
+  }
+
   async init() {
     if (this.isConnecting) return;
     this.isConnecting = true;
-    this.appState = "initializing";
-    this.status = MG30_MESSAGES.searching;
+    this.connection = "searching";
 
     try {
-      await this.controller.init(() => {
-        this.isConnected = this.controller.isConnected;
-        if (this.isConnected) {
-          this.status = MG30_MESSAGES.connected;
-          if (this.appState === "initializing") {
-            this.appState = "ready";
-          }
-        } else {
-          this.liveCCEnabled = false;
-          this.status = MG30_MESSAGES.disconnected;
-          if (this.appState !== "loading") {
-            this.appState = "initializing";
-          }
-        }
-      });
-
-      this.isConnected = this.controller.isConnected;
-
-      if (this.isConnected) {
-        this.status = MG30_MESSAGES.connected;
-        this.appState = "ready";
-      } else {
-        this.liveCCEnabled = false;
-        this.status = MG30_MESSAGES.disconnected;
-        this.appState = "initializing";
-      }
+      await this.controller.init(() => this.syncConnectionState());
+      this.syncConnectionState();
+    } catch (err) {
+      // A bridge that cannot even be queried is reported as disconnected so the
+      // shell shows the offline banner instead of waiting forever.
+      this.connection = "disconnected";
+      this.notify(
+        "error",
+        `Could not reach MIDI: ${err instanceof Error ? err.message : String(err)}`,
+      );
     } finally {
       this.isConnecting = false;
+      // The first search is done either way: an unplugged pedal is a normal
+      // state, not a reason to keep the app behind a boot screen.
+      this.appState = "ready";
     }
   }
 
@@ -95,24 +105,22 @@ class MG30Store {
 
     try {
       this.appState = "loading";
-      this.status = MG30_MESSAGES.sendingToDevice;
+      this.notify("info", MG30_MESSAGES.sendingToDevice);
       await this.loadConfig(config, this.activePresetName);
       this.appState = "ready";
-      this.status = MG30_MESSAGES.connected;
       return true;
     } catch (err) {
       this.appState = "ready";
       this.liveCCEnabled = false;
-      this.status = `${MG30_MESSAGES.jsonLoadError}: ${err instanceof Error ? err.message : String(err)}`;
+      this.notify(
+        "error",
+        `${MG30_MESSAGES.jsonLoadError}: ${err instanceof Error ? err.message : String(err)}`,
+      );
       return false;
     }
   }
 
-  setBlockModel(
-    block: EffectBlock,
-    modelName: string,
-    modelSourceBlock: EffectBlock = block,
-  ) {
+  setBlockModel(block: EffectBlock, modelName: string, modelSourceBlock: EffectBlock = block) {
     if (!this.isConnected || !this.liveCCEnabled) return;
     this.controller.setBlockModel(block, modelName, modelSourceBlock);
   }
@@ -134,6 +142,12 @@ class MG30Store {
     try {
       await this.controller.resetAllBlocksToBypass();
       return true;
+    } catch (err) {
+      this.notify(
+        "error",
+        `${MG30_MESSAGES.resetBypassFailed}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
     } finally {
       this.isResettingBypass = false;
     }
@@ -160,28 +174,36 @@ class MG30Store {
     try {
       this.liveCCEnabled = false;
       this.appState = "loading";
+      this.notify("info", MG30_MESSAGES.resettingBypass);
       const resetOk = await this.resetAllBypass();
 
-      if (resetOk && postResetDelayMs > 0) {
+      // A failed bypass reset (or a pedal that vanished mid-load) aborts the
+      // load instead of pushing a patch onto a device in an unknown state.
+      if (!resetOk) {
+        this.appState = "ready";
+        this.liveCCEnabled = false;
+        return false;
+      }
+
+      if (postResetDelayMs > 0) {
         await wait(postResetDelayMs);
       }
 
-      this.status = MG30_MESSAGES.sendingToDevice;
+      this.notify("info", MG30_MESSAGES.sendingToDevice);
       await this.loadConfig(config, presetName);
-      this.status = MG30_MESSAGES.loadSuccess;
+      this.notify("success", MG30_MESSAGES.loadSuccess);
 
       if (completionDelayMs > 0) {
         await wait(completionDelayMs);
       }
 
       this.appState = "ready";
-      this.status = MG30_MESSAGES.connected;
       this.liveCCEnabled = true;
       return true;
     } catch (err) {
       this.appState = "ready";
       this.liveCCEnabled = false;
-      this.status = `${errorPrefix}: ${err instanceof Error ? err.message : String(err)}`;
+      this.notify("error", `${errorPrefix}: ${err instanceof Error ? err.message : String(err)}`);
       return false;
     }
   }

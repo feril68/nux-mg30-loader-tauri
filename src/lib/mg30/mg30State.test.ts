@@ -43,9 +43,9 @@ vi.mock("$lib/ai/storage", () => ({
 
 describe("MG-30 application state", () => {
   beforeEach(() => {
-    mg30Store.appState = "initializing";
-    mg30Store.status = "";
-    mg30Store.isConnected = false;
+    mg30Store.appState = "ready";
+    mg30Store.dismissActivity();
+    mg30Store.connection = "disconnected";
     mg30Store.liveCCEnabled = false;
     mg30Store.isResettingBypass = false;
     mg30Store.activeConfig = null;
@@ -72,28 +72,25 @@ describe("MG-30 application state", () => {
   });
 
   it("updates connection state during initialization", async () => {
-    mocks.controller.init.mockImplementation(
-      async (onChange: () => void) => {
-        mocks.controller.isConnected = true;
-        onChange();
-      },
-    );
+    mocks.controller.init.mockImplementation(async (onChange: () => void) => {
+      mocks.controller.isConnected = true;
+      onChange();
+    });
 
     await mg30Store.init();
 
     expect(mg30Store.isConnected).toBe(true);
+    expect(mg30Store.connection).toBe("connected");
     expect(mg30Store.appState).toBe("ready");
   });
 
   it("does not load a preset when disconnected", async () => {
-    await expect(
-      mg30Store.loadPresetToDevice(DEFAULT_MG30_CONFIG, "Offline"),
-    ).resolves.toBe(false);
+    await expect(mg30Store.loadPresetToDevice(DEFAULT_MG30_CONFIG, "Offline")).resolves.toBe(false);
     expect(mocks.controller.loadConfig).not.toHaveBeenCalled();
   });
 
   it("sends live control changes only after a successful device load", async () => {
-    mg30Store.isConnected = true;
+    mg30Store.connection = "connected";
     mg30Store.setBlockModel("amp", "starlift");
     mg30Store.setBlockParam("amp", "starlift", "bass", 60);
     expect(mocks.controller.setBlockModel).not.toHaveBeenCalled();
@@ -107,22 +104,12 @@ describe("MG-30 application state", () => {
 
     mg30Store.setBlockModel("amp", "starlift");
     mg30Store.setBlockParam("amp", "starlift", "bass", 60);
-    expect(mocks.controller.setBlockModel).toHaveBeenCalledWith(
-      "amp",
-      "starlift",
-      "amp",
-    );
-    expect(mocks.controller.setParam).toHaveBeenCalledWith(
-      "amp",
-      "starlift",
-      "bass",
-      60,
-      "amp",
-    );
+    expect(mocks.controller.setBlockModel).toHaveBeenCalledWith("amp", "starlift", "amp");
+    expect(mocks.controller.setParam).toHaveBeenCalledWith("amp", "starlift", "bass", 60, "amp");
   });
 
   it("resets bypass, loads a connected preset, and restores ready state", async () => {
-    mg30Store.isConnected = true;
+    mg30Store.connection = "connected";
 
     await expect(
       mg30Store.loadPresetToDevice(DEFAULT_MG30_CONFIG, "Connected", {
@@ -132,9 +119,7 @@ describe("MG-30 application state", () => {
     ).resolves.toBe(true);
 
     expect(mocks.controller.resetAllBlocksToBypass).toHaveBeenCalledTimes(1);
-    expect(mocks.controller.loadConfig).toHaveBeenCalledWith(
-      DEFAULT_MG30_CONFIG,
-    );
+    expect(mocks.controller.loadConfig).toHaveBeenCalledWith(DEFAULT_MG30_CONFIG);
     expect(mg30Store.activePresetName).toBe("Connected");
     expect(mg30Store.appState).toBe("ready");
     expect(mg30Store.isResettingBypass).toBe(false);
@@ -142,11 +127,9 @@ describe("MG-30 application state", () => {
   });
 
   it("reports device-load failures and always clears the bypass reset state", async () => {
-    mg30Store.isConnected = true;
+    mg30Store.connection = "connected";
     mg30Store.liveCCEnabled = true;
-    mocks.controller.resetAllBlocksToBypass.mockRejectedValue(
-      new Error("MIDI unavailable"),
-    );
+    mocks.controller.resetAllBlocksToBypass.mockRejectedValue(new Error("MIDI unavailable"));
 
     await expect(
       mg30Store.loadPresetToDevice(DEFAULT_MG30_CONFIG, "Broken", {
@@ -156,39 +139,34 @@ describe("MG-30 application state", () => {
     ).resolves.toBe(false);
 
     expect(mg30Store.appState).toBe("ready");
-    expect(mg30Store.status).toContain("MIDI unavailable");
+    expect(mg30Store.activity).toMatchObject({ kind: "error" });
+    expect(mg30Store.activity?.text).toContain("MIDI unavailable");
     expect(mg30Store.isResettingBypass).toBe(false);
     expect(mg30Store.liveCCEnabled).toBe(false);
   });
 
   it("syncs history changes without resetting bypass and preserves live CC", async () => {
-    mg30Store.isConnected = true;
+    mg30Store.connection = "connected";
     mg30Store.liveCCEnabled = true;
     mocks.controller.loadConfig.mockResolvedValue(undefined);
 
-    await expect(
-      mg30Store.syncConfigToDevice(DEFAULT_MG30_CONFIG),
-    ).resolves.toBe(true);
+    await expect(mg30Store.syncConfigToDevice(DEFAULT_MG30_CONFIG)).resolves.toBe(true);
 
     expect(mocks.controller.resetAllBlocksToBypass).not.toHaveBeenCalled();
-    expect(mocks.controller.loadConfig).toHaveBeenCalledWith(
-      DEFAULT_MG30_CONFIG,
-    );
+    expect(mocks.controller.loadConfig).toHaveBeenCalledWith(DEFAULT_MG30_CONFIG);
     expect(mg30Store.appState).toBe("ready");
     expect(mg30Store.liveCCEnabled).toBe(true);
   });
 
   it("disables live CC and reports failures when history sync fails", async () => {
-    mg30Store.isConnected = true;
+    mg30Store.connection = "connected";
     mg30Store.liveCCEnabled = true;
     mocks.controller.loadConfig.mockRejectedValue(new Error("MIDI unavailable"));
 
-    await expect(
-      mg30Store.syncConfigToDevice(DEFAULT_MG30_CONFIG),
-    ).resolves.toBe(false);
+    await expect(mg30Store.syncConfigToDevice(DEFAULT_MG30_CONFIG)).resolves.toBe(false);
 
     expect(mg30Store.appState).toBe("ready");
     expect(mg30Store.liveCCEnabled).toBe(false);
-    expect(mg30Store.status).toContain("MIDI unavailable");
+    expect(mg30Store.activity?.text).toContain("MIDI unavailable");
   });
 });

@@ -1,84 +1,88 @@
 <script lang="ts">
-  import type { EffectBlock, MG30FullConfig } from '$lib/mg30/types/mg30'
-  import { getBlockModelName } from '$lib/mg30/blockHelpers'
-  import { BLOCK_LABELS } from '$lib/mg30/constants'
+  import type { EffectBlock, MG30FullConfig } from "$lib/mg30/types/mg30";
+  import { getBlockModelName } from "$lib/mg30/blockHelpers";
+  import { BLOCK_LABELS } from "$lib/mg30/constants";
 
   interface Props {
-    chainBlocks: EffectBlock[]
-    parsedConfig: MG30FullConfig | null
-    selectedBlock: EffectBlock | null
-    onSelectBlock: (block: EffectBlock | null) => void
-    onReorder: (sourceBlock: EffectBlock, targetBlock: EffectBlock) => void
+    chainBlocks: EffectBlock[];
+    parsedConfig: MG30FullConfig | null;
+    selectedBlock: EffectBlock | null;
+    onSelectBlock: (block: EffectBlock | null) => void;
+    onReorder: (sourceBlock: EffectBlock, targetBlock: EffectBlock) => void;
   }
 
-  let { chainBlocks, parsedConfig, selectedBlock, onSelectBlock, onReorder }: Props = $props()
+  let { chainBlocks, parsedConfig, selectedBlock, onSelectBlock, onReorder }: Props = $props();
 
-  let draggedBlock = $state<EffectBlock | null>(null)
-  let dragOverBlock = $state<EffectBlock | null>(null)
-  let isDraggingActive = $state(false)
-  let pointerStartX = 0
-  let pointerStartY = 0
+  let draggedBlock = $state<EffectBlock | null>(null);
+  let dragOverBlock = $state<EffectBlock | null>(null);
+  let isDraggingActive = $state(false);
+  let pointerStartX = 0;
+  let pointerStartY = 0;
 
-  let blockCount = $derived(String(chainBlocks.length).padStart(2, '0'))
+  let blockCount = $derived(String(chainBlocks.length).padStart(2, "0"));
 
-  function getBlockSummary(block: EffectBlock): { model: string; active: boolean; swapped: boolean } {
-    const cfg = parsedConfig?.[block]
-    const model = getBlockModelName(block, cfg)
-    if (!cfg) return { model: 'OFF', active: false, swapped: false }
+  function getBlockSummary(block: EffectBlock): {
+    model: string;
+    active: boolean;
+    swapped: boolean;
+  } {
+    const cfg = parsedConfig?.[block];
+    const model = getBlockModelName(block, cfg);
+    if (!cfg) return { model: "OFF", active: false, swapped: false };
     return {
-      model: model || 'OFF',
+      model: model || "OFF",
       active: Boolean(model),
-      swapped: block === 'ir' ? false : Boolean(cfg.isSwap)
-    }
+      swapped: block === "ir" ? false : Boolean(cfg.isSwap),
+    };
   }
 
   function handlePillPointerDown(event: PointerEvent, block: EffectBlock) {
-    if (event.button !== 0 || !parsedConfig) return
-    draggedBlock = block
-    dragOverBlock = null
-    isDraggingActive = false
-    pointerStartX = event.clientX
-    pointerStartY = event.clientY
+    if (event.button !== 0 || !parsedConfig) return;
+    draggedBlock = block;
+    dragOverBlock = null;
+    isDraggingActive = false;
+    pointerStartX = event.clientX;
+    pointerStartY = event.clientY;
 
     const onPointerMove = (moveEvent: PointerEvent) => {
-      if (!draggedBlock) return
-      const dx = Math.abs(moveEvent.clientX - pointerStartX)
-      const dy = Math.abs(moveEvent.clientY - pointerStartY)
+      if (!draggedBlock) return;
+      const dx = Math.abs(moveEvent.clientX - pointerStartX);
+      const dy = Math.abs(moveEvent.clientY - pointerStartY);
       if (dx > 5 || dy > 5) {
-        isDraggingActive = true
+        isDraggingActive = true;
       }
-      if (!isDraggingActive) return
+      if (!isDraggingActive) return;
 
-      const el = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)
-      const targetPill = el?.closest('[data-chain-block]') as HTMLElement | null
-      const hovered = (targetPill?.dataset.chainBlock as EffectBlock | undefined) ?? null
-      dragOverBlock = hovered && hovered !== draggedBlock ? hovered : null
-    }
+      const el = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY);
+      const targetPill = el?.closest("[data-chain-block]") as HTMLElement | null;
+      const hovered = (targetPill?.dataset.chainBlock as EffectBlock | undefined) ?? null;
+      dragOverBlock = hovered && hovered !== draggedBlock ? hovered : null;
+    };
 
     const onPointerUp = () => {
-      window.removeEventListener('pointermove', onPointerMove)
-      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
 
-      const sourceBlock = draggedBlock
-      const targetBlock = dragOverBlock
-      const wasDrag = isDraggingActive
+      const sourceBlock = draggedBlock;
+      const targetBlock = dragOverBlock;
+      const wasDrag = isDraggingActive;
 
-      draggedBlock = null
-      dragOverBlock = null
-      isDraggingActive = false
+      draggedBlock = null;
+      dragOverBlock = null;
+      isDraggingActive = false;
 
       if (!wasDrag) {
-        onSelectBlock(selectedBlock === block ? null : block)
-        return
+        onSelectBlock(selectedBlock === block ? null : block);
+        return;
       }
 
       if (sourceBlock && targetBlock) {
-        onReorder(sourceBlock, targetBlock)
+        onReorder(sourceBlock, targetBlock);
       }
-    }
+    };
 
-    window.addEventListener('pointermove', onPointerMove)
-    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
   }
 </script>
 
@@ -171,7 +175,7 @@
   }
   /* Connector chevrons sitting in the cell gap */
   .chain-pill:not(:last-child)::after {
-    content: '';
+    content: "";
     position: absolute;
     right: 4px;
     top: 50%;

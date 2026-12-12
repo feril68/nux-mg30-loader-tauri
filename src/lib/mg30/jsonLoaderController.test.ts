@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
 import { JsonLoaderController } from "$lib/mg30/jsonLoaderController.svelte";
+import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
 import type { EditorDraft } from "$lib/mg30/draftStorage";
 
 const mocks = vi.hoisted(() => ({
@@ -12,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     isConnected: true,
     liveCCEnabled: true,
     isResettingBypass: false,
-    status: "",
+    notify: vi.fn(),
     setActivePreset: vi.fn(),
     setBlockModel: vi.fn(),
     setBlockParam: vi.fn(),
@@ -45,7 +46,7 @@ describe("JSON loader controller", () => {
     mocks.store.appState = "ready";
     mocks.store.isConnected = true;
     mocks.store.liveCCEnabled = true;
-    mocks.store.status = "";
+    mocks.store.notify.mockClear();
     mocks.store.setActivePreset.mockClear();
     mocks.store.setBlockModel.mockClear();
     mocks.store.setBlockParam.mockClear();
@@ -60,6 +61,7 @@ describe("JSON loader controller", () => {
     mocks.loadEditorDraft.mockReturnValue(null);
     mocks.saveEditorDraft.mockClear();
     mocks.saveEditorDraft.mockReturnValue(true);
+    presetLibrary.reset();
   });
 
   it("initializes with valid JSON and disables loading for invalid JSON", () => {
@@ -76,7 +78,7 @@ describe("JSON loader controller", () => {
 
   it("formats a valid pasted config, establishes a baseline, and prevents native paste", () => {
     const controller = new JsonLoaderController();
-    controller.presets.selectedPresetId = "old-selection";
+    presetLibrary.selectedPresetId = "old-selection";
     const event = {
       clipboardData: {
         getData: () => JSON.stringify(DEFAULT_MG30_CONFIG),
@@ -87,15 +89,14 @@ describe("JSON loader controller", () => {
     controller.handlePaste(event);
 
     expect(event.preventDefault).toHaveBeenCalledOnce();
-    expect(controller.presets.selectedPresetId).toBe("");
-    expect(controller.jsonText).toBe(
-      JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
-    );
+    expect(presetLibrary.selectedPresetId).toBe("");
+    expect(controller.jsonText).toBe(JSON.stringify(DEFAULT_MG30_CONFIG, null, 4));
     expect(controller.isModifiedFromBaseline).toBe(false);
   });
 
   it("supports editor shortcuts for undo, redo, formatting, and baseline reset", async () => {
     const controller = new JsonLoaderController();
+    presetLibrary.presetNameInput = "Current";
     const originalJson = controller.jsonText;
     const nextJson = JSON.stringify({ ...DEFAULT_MG30_CONFIG, presetName: "Edit" });
     controller.setJsonWithHistory(nextJson);
@@ -137,39 +138,30 @@ describe("JSON loader controller", () => {
 
     await controller.resetToPresetBaseline();
     expect(JSON.parse(controller.jsonText)).toEqual(DEFAULT_MG30_CONFIG);
-    expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(
-      DEFAULT_MG30_CONFIG,
-      "Current",
-      { completionDelayMs: 0 },
-    );
-    expect(mocks.store.status).toContain("Reloaded");
+    expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(DEFAULT_MG30_CONFIG, "Current", {
+      completionDelayMs: 0,
+    });
+    expect(mocks.store.notify).toHaveBeenCalledWith("success", expect.stringContaining("Reloaded"));
   });
 
   it("updates JSON and sends the matching live parameter change", () => {
     const controller = new JsonLoaderController();
 
-    controller.changeBlockParam("amp", "bass", 67);
+    controller.blocks.changeBlockParam("amp", "bass", 67);
 
     expect(controller.warningState.parsedConfig?.amp?.parameter?.bass).toBe(67);
-    expect(mocks.store.setBlockParam).toHaveBeenCalledWith(
-      "amp",
-      "starlift",
-      "bass",
-      67,
-      "amp",
-    );
+    expect(mocks.store.setBlockParam).toHaveBeenCalledWith("amp", "starlift", "bass", 67, "amp");
     expect(controller.canUndo).toBe(true);
   });
 
   it("coalesces slider input into one undo step while updating JSON immediately", () => {
     mocks.store.liveCCEnabled = false;
     const controller = new JsonLoaderController();
-    const originalValue =
-      controller.warningState.parsedConfig?.amp?.parameter?.bass;
+    const originalValue = controller.warningState.parsedConfig?.amp?.parameter?.bass;
 
-    controller.changeBlockParam("amp", "bass", 55, false);
-    controller.changeBlockParam("amp", "bass", 60, false);
-    controller.changeBlockParam("amp", "bass", 65, false);
+    controller.blocks.changeBlockParam("amp", "bass", 55, false);
+    controller.blocks.changeBlockParam("amp", "bass", 60, false);
+    controller.blocks.changeBlockParam("amp", "bass", 65, false);
 
     expect(controller.warningState.parsedConfig?.amp?.parameter?.bass).toBe(65);
     expect(controller.canUndo).toBe(false);
@@ -181,12 +173,10 @@ describe("JSON loader controller", () => {
       "amp",
     );
 
-    controller.commitSliderHistory();
+    controller.blocks.commitSliderHistory();
     expect(controller.canUndo).toBe(true);
     controller.undo();
-    expect(controller.warningState.parsedConfig?.amp?.parameter?.bass).toBe(
-      originalValue,
-    );
+    expect(controller.warningState.parsedConfig?.amp?.parameter?.bass).toBe(originalValue);
     expect(mocks.store.liveCCEnabled).toBe(false);
     expect(mocks.store.syncConfigToDevice).not.toHaveBeenCalled();
   });
@@ -194,14 +184,14 @@ describe("JSON loader controller", () => {
   it("syncs live editor state to the device on undo and redo", async () => {
     const controller = new JsonLoaderController();
 
-    controller.changeBlockParam("amp", "bass", 60, false);
-    controller.commitSliderHistory();
+    controller.blocks.changeBlockParam("amp", "bass", 60, false);
+    controller.blocks.commitSliderHistory();
     mocks.store.setBlockParam.mockClear();
 
     await controller.undo();
-    expect(
-      controller.warningState.parsedConfig?.amp?.parameter?.bass,
-    ).toBe(DEFAULT_MG30_CONFIG.amp?.parameter?.bass);
+    expect(controller.warningState.parsedConfig?.amp?.parameter?.bass).toBe(
+      DEFAULT_MG30_CONFIG.amp?.parameter?.bass,
+    );
     expect(mocks.store.setBlockParam).toHaveBeenLastCalledWith(
       "amp",
       "starlift",
@@ -213,9 +203,7 @@ describe("JSON loader controller", () => {
     expect(mocks.store.liveCCEnabled).toBe(true);
 
     await controller.redo();
-    expect(
-      controller.warningState.parsedConfig?.amp?.parameter?.bass,
-    ).toBe(60);
+    expect(controller.warningState.parsedConfig?.amp?.parameter?.bass).toBe(60);
     expect(mocks.store.setBlockParam).toHaveBeenLastCalledWith(
       "amp",
       "starlift",
@@ -229,13 +217,11 @@ describe("JSON loader controller", () => {
 
   it("uses a full device sync for undoing a model change", async () => {
     const controller = new JsonLoaderController();
-    controller.changeBlockModel("amp", "jazzClean");
+    controller.blocks.changeBlockModel("amp", "jazzClean");
 
     await controller.undo();
 
-    expect(mocks.store.syncConfigToDevice).toHaveBeenCalledWith(
-      DEFAULT_MG30_CONFIG,
-    );
+    expect(mocks.store.syncConfigToDevice).toHaveBeenCalledWith(DEFAULT_MG30_CONFIG);
     expect(mocks.store.liveCCEnabled).toBe(true);
   });
 
@@ -255,29 +241,24 @@ describe("JSON loader controller", () => {
 
     controller.handlePaste(event);
 
-    expect(controller.presets.presetNameInput).toBe("Pasted preset");
-    expect(mocks.saveAdditionalInfo).toHaveBeenCalledWith(
-      "Notes\n\nAI notes",
+    expect(presetLibrary.presetNameInput).toBe("Pasted preset");
+    expect(mocks.saveAdditionalInfo).toHaveBeenCalledWith("Notes\n\nAI notes");
+    expect(mocks.store.notify).toHaveBeenCalledWith(
+      "success",
+      expect.stringContaining("tone reasoning"),
     );
-    expect(mocks.store.status).toContain("saved tone reasoning");
-    expect(controller.warningState.parsedConfig).not.toHaveProperty(
-      "additionalInfo",
-    );
+    expect(controller.warningState.parsedConfig).not.toHaveProperty("additionalInfo");
   });
 
   it("applies model, swap, chain, and IR mic edits to JSON and live controls", () => {
     const controller = new JsonLoaderController();
-    controller.changeBlockModel("compressor", "kComp");
+    controller.blocks.changeBlockModel("compressor", "kComp");
 
     expect(controller.warningState.parsedConfig?.compressor).toMatchObject({
       name: "kComp",
       parameter: { sustain: 50, level: 50, clipping: 50 },
     });
-    expect(mocks.store.setBlockModel).toHaveBeenCalledWith(
-      "compressor",
-      "kComp",
-      "compressor",
-    );
+    expect(mocks.store.setBlockModel).toHaveBeenCalledWith("compressor", "kComp", "compressor");
 
     controller.jsonText = JSON.stringify({
       ...DEFAULT_MG30_CONFIG,
@@ -287,15 +268,9 @@ describe("JSON loader controller", () => {
         cabinetParameter: { levelIr: 0 },
       },
     });
-    controller.changeBlockModel("ir", "dr112");
+    controller.blocks.changeBlockModel("ir", "dr112");
     expect(mocks.store.setBlockModel).toHaveBeenCalledWith("ir", "dr112", "ir");
-    expect(mocks.store.setBlockParam).toHaveBeenCalledWith(
-      "ir",
-      "dr112",
-      "irMicType",
-      "u87",
-      "ir",
-    );
+    expect(mocks.store.setBlockParam).toHaveBeenCalledWith("ir", "dr112", "irMicType", "u87", "ir");
     expect(mocks.store.setBlockParam).toHaveBeenCalledWith(
       "ir",
       "dr112",
@@ -304,10 +279,8 @@ describe("JSON loader controller", () => {
       "ir",
     );
 
-    controller.changeIrMic("irMicPosition", "middle");
-    expect(controller.warningState.parsedConfig?.ir?.micConfig?.irMicPosition).toBe(
-      "middle",
-    );
+    controller.blocks.changeIrMic("irMicPosition", "middle");
+    expect(controller.warningState.parsedConfig?.ir?.micConfig?.irMicPosition).toBe("middle");
     expect(mocks.store.setBlockParam).toHaveBeenCalledWith(
       "ir",
       "dr112",
@@ -315,29 +288,19 @@ describe("JSON loader controller", () => {
       "middle",
       "ir",
     );
-    controller.changeBlockParam("ir", "lowCut", 120);
-    expect(controller.warningState.parsedConfig?.ir?.cabinetParameter?.lowCut).toBe(
-      120,
-    );
-    expect(mocks.store.setBlockParam).toHaveBeenCalledWith(
-      "ir",
-      "dr112",
-      "lowCut",
-      120,
-      "ir",
-    );
+    controller.blocks.changeBlockParam("ir", "lowCut", 120);
+    expect(controller.warningState.parsedConfig?.ir?.cabinetParameter?.lowCut).toBe(120);
+    expect(mocks.store.setBlockParam).toHaveBeenCalledWith("ir", "dr112", "lowCut", 120, "ir");
 
-    controller.toggleSwap("compressor", true);
-    controller.reorderChain("reverb", "noiseGate");
+    controller.blocks.toggleSwap("compressor", true);
+    controller.blocks.reorderChain("reverb", "noiseGate");
     expect(controller.warningState.parsedConfig?.compressor?.isSwap).toBe(true);
-    expect(controller.warningState.parsedConfig?.chainOrder?.[0]).toBe(
-      "reverb",
-    );
+    expect(controller.warningState.parsedConfig?.chainOrder?.[0]).toBe("reverb");
   });
 
   it("loads the current valid preset only when the device is connected", async () => {
     const controller = new JsonLoaderController();
-    controller.presets.presetNameInput = "My patch";
+    presetLibrary.presetNameInput = "My patch";
     mocks.store.isConnected = false;
     controller.jsonText = "{";
 
@@ -348,16 +311,14 @@ describe("JSON loader controller", () => {
     controller.jsonText = JSON.stringify(DEFAULT_MG30_CONFIG);
     await controller.loadToDevice();
 
-    expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(
-      DEFAULT_MG30_CONFIG,
-      "My patch",
-      { completionDelayMs: 1500 },
-    );
+    expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(DEFAULT_MG30_CONFIG, "My patch", {
+      completionDelayMs: 1500,
+    });
   });
 
   it("previews a selected preset without enabling live CC and can explicitly load it", async () => {
     const controller = new JsonLoaderController();
-    controller.presets.savedPresets = [
+    presetLibrary.savedPresets = [
       {
         id: "saved-1",
         name: "Saved preset",
@@ -365,7 +326,7 @@ describe("JSON loader controller", () => {
         updatedAt: 1,
       },
     ];
-    controller.presets.selectedPresetId = "saved-1";
+    presetLibrary.selectedPresetId = "saved-1";
 
     controller.previewSelectedPreset();
 
@@ -383,11 +344,7 @@ describe("JSON loader controller", () => {
   });
 
   it("restores a newer draft with its own baseline and preset name", async () => {
-    const draftJson = JSON.stringify(
-      { ...DEFAULT_MG30_CONFIG, presetName: "Draft" },
-      null,
-      4,
-    );
+    const draftJson = JSON.stringify({ ...DEFAULT_MG30_CONFIG, presetName: "Draft" }, null, 4);
     mocks.loadEditorDraft.mockReturnValue({
       json: draftJson,
       baseline: JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
@@ -399,14 +356,12 @@ describe("JSON loader controller", () => {
     const controller = new JsonLoaderController();
 
     expect(controller.jsonText).toBe(draftJson);
-    expect(controller.presets.presetNameInput).toBe("Draft tone");
+    expect(presetLibrary.presetNameInput).toBe("Draft tone");
     expect(controller.isModifiedFromBaseline).toBe(true);
 
     controller.resetToPresetBaseline();
     await Promise.resolve();
-    expect(controller.jsonText).toBe(
-      JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
-    );
+    expect(controller.jsonText).toBe(JSON.stringify(DEFAULT_MG30_CONFIG, null, 4));
   });
 
   it("ignores a draft older than a patch pushed in from outside the editor", () => {
@@ -422,9 +377,7 @@ describe("JSON loader controller", () => {
 
     const controller = new JsonLoaderController();
 
-    expect(controller.jsonText).toBe(
-      JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
-    );
+    expect(controller.jsonText).toBe(JSON.stringify(DEFAULT_MG30_CONFIG, null, 4));
     expect(controller.isModifiedFromBaseline).toBe(false);
   });
 
@@ -444,7 +397,7 @@ describe("JSON loader controller", () => {
     controller.persistDraft();
     expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(1);
 
-    controller.presets.presetNameInput = "Renamed";
+    presetLibrary.presetNameInput = "Renamed";
     controller.persistDraft();
     expect(mocks.saveEditorDraft).toHaveBeenCalledTimes(2);
   });

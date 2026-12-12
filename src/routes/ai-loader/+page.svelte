@@ -1,21 +1,22 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import { goto } from '$app/navigation'
-  import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
-  import MG30FooterActions from '$lib/components/MG30FooterActions.svelte'
-  import AISettingsPanel from '$lib/components/AISettingsPanel.svelte'
-  import NewToneForm from '$lib/components/NewToneForm.svelte'
-  import RefinePatchForm from '$lib/components/RefinePatchForm.svelte'
-  import { mg30Store } from '$lib/mg30/mg30State.svelte'
-  import type { SavedPreset } from '$lib/mg30/presetLibrary'
-  import { parseCleanMG30Config } from '$lib/mg30/mg30JsonValidation'
-  import type { MG30FullConfig } from '$lib/mg30/types/mg30'
+  import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import MG30PageLayout from "$lib/components/MG30PageLayout.svelte";
+  import MG30FooterActions from "$lib/components/MG30FooterActions.svelte";
+  import AISettingsPanel from "$lib/components/AISettingsPanel.svelte";
+  import NewToneForm from "$lib/components/NewToneForm.svelte";
+  import RefinePatchForm from "$lib/components/RefinePatchForm.svelte";
+  import { mg30Store } from "$lib/mg30/mg30State.svelte";
+  import type { SavedPreset } from "$lib/mg30/presetLibrary";
+  import { parseCleanMG30Config } from "$lib/mg30/mg30JsonValidation";
+  import type { MG30FullConfig } from "$lib/mg30/types/mg30";
   import {
     type AIProvider,
     getDefaultAISettings,
     loadAISettings,
-    saveAISettings
-  } from '$lib/ai/storage'
+    saveAISettings,
+  } from "$lib/ai/storage";
   import {
     type LoaderMode,
     appendQuickTweak,
@@ -23,144 +24,146 @@
     resolveBasePresetById,
     resolveInitialBaseConfig,
     revertPreviousAiConfig,
-    runAiGenerateAndLoadWorkflow
-  } from '$lib/ai/workflow'
+    runAiGenerateAndLoadWorkflow,
+  } from "$lib/ai/workflow";
 
-  let mode = $state<LoaderMode>('create')
-  let songName = $state('')
-  let artistName = $state('')
-  let instrumentName = $state('')
-  let additionalInfo = $state('')
+  let mode = $state<LoaderMode>("create");
+  let songName = $state("");
+  let artistName = $state("");
+  let instrumentName = $state("");
+  let additionalInfo = $state("");
 
-  let savedPresets = $state<SavedPreset[]>([])
-  let selectedBasePresetId = $state('__last__')
-  let baseConfigJson = $state('')
-  let basePresetLabel = $state('Last Generated Patch')
-  let refinementPrompt = $state('')
-  let previousConfigBackup = $state<MG30FullConfig | null>(null)
+  let savedPresets = $state<SavedPreset[]>([]);
+  let selectedBasePresetId = $state("__last__");
+  let baseConfigJson = $state("");
+  let basePresetLabel = $state("Last Generated Patch");
+  let refinementPrompt = $state("");
+  let previousConfigBackup = $state<MG30FullConfig | null>(null);
 
-  let provider = $state<AIProvider>('gemini')
-  let geminiApiKey = $state('')
-  let geminiModel = $state('gemini-2.5-flash')
-  let ollamaModel = $state('mg30-ai')
-  let settingsSavedMessage = $state('')
-  let isSettingsOpen = $state(false)
+  let provider = $state<AIProvider>("gemini");
+  let geminiApiKey = $state("");
+  let geminiModel = $state("gemini-2.5-flash");
+  let ollamaModel = $state("mg30-ai");
+  let settingsSavedMessage = $state("");
+  let isSettingsOpen = $state(false);
 
-  let isGeminiSelected = $derived(provider === 'gemini')
-  let parsedBaseConfig = $derived(parseCleanMG30Config(baseConfigJson))
+  let isGeminiSelected = $derived(provider === "gemini");
+  let parsedBaseConfig = $derived(parseCleanMG30Config(baseConfigJson));
   let disableGenerate = $derived(
-    mg30Store.appState === 'loading' ||
+    mg30Store.appState === "loading" ||
       (isGeminiSelected && !geminiApiKey.trim()) ||
-      (mode === 'refine' && (!parsedBaseConfig || !refinementPrompt.trim()))
-  )
+      (mode === "refine" && (!parsedBaseConfig || !refinementPrompt.trim())),
+  );
 
   function currentWorkflowParams() {
     return {
       mode,
       settings: { provider, geminiApiKey, geminiModel, ollamaModel },
       createInput: { songName, artistName, instrumentName, additionalInfo },
-      refineInput: { parsedBaseConfig, refinementPrompt, basePresetLabel }
-    }
+      refineInput: { parsedBaseConfig, refinementPrompt, basePresetLabel },
+    };
   }
 
   function syncBaseConfig(force = false) {
-    const resolved = resolveInitialBaseConfig(baseConfigJson, force)
-    if (!resolved) return
-    savedPresets = resolved.savedPresets
-    selectedBasePresetId = resolved.selectedBasePresetId
-    baseConfigJson = resolved.baseConfigJson
-    basePresetLabel = resolved.basePresetLabel
+    const resolved = resolveInitialBaseConfig(baseConfigJson, force);
+    if (!resolved) return;
+    savedPresets = resolved.savedPresets;
+    selectedBasePresetId = resolved.selectedBasePresetId;
+    baseConfigJson = resolved.baseConfigJson;
+    basePresetLabel = resolved.basePresetLabel;
   }
 
   onMount(() => {
     try {
-      const settings = loadAISettings()
-      provider = settings.provider
-      geminiApiKey = settings.geminiApiKey
-      geminiModel = settings.geminiModel
-      ollamaModel = settings.ollamaModel
-      syncBaseConfig(true)
+      const settings = loadAISettings();
+      provider = settings.provider;
+      geminiApiKey = settings.geminiApiKey;
+      geminiModel = settings.geminiModel;
+      ollamaModel = settings.ollamaModel;
+      syncBaseConfig(true);
     } catch (err) {
-      console.error('AI Loader mount error:', err)
-      mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
+      console.error("AI Loader mount error:", err);
+      mg30Store.notify("error", err instanceof Error ? err.message : String(err));
     }
-  })
+  });
 
   function handleSelectBasePreset() {
     const next = resolveBasePresetById(
       selectedBasePresetId,
       savedPresets,
       baseConfigJson,
-      basePresetLabel
-    )
-    baseConfigJson = next.baseConfigJson
-    basePresetLabel = next.basePresetLabel
+      basePresetLabel,
+    );
+    baseConfigJson = next.baseConfigJson;
+    basePresetLabel = next.basePresetLabel;
   }
 
   function applyQuickTweak(tweak: string) {
-    refinementPrompt = appendQuickTweak(refinementPrompt, tweak)
+    refinementPrompt = appendQuickTweak(refinementPrompt, tweak);
   }
 
   function persistSettings() {
-    const fallback = getDefaultAISettings()
+    const fallback = getDefaultAISettings();
     const saved = saveAISettings({
       provider,
       geminiApiKey: geminiApiKey.trim(),
       geminiModel: geminiModel.trim() || fallback.geminiModel,
-      ollamaModel: ollamaModel.trim() || fallback.ollamaModel
-    })
-    provider = saved.provider
-    geminiApiKey = saved.geminiApiKey
-    geminiModel = saved.geminiModel
-    ollamaModel = saved.ollamaModel
-    settingsSavedMessage = 'Settings saved'
-    mg30Store.status = '✅ AI settings saved'
+      ollamaModel: ollamaModel.trim() || fallback.ollamaModel,
+    });
+    provider = saved.provider;
+    geminiApiKey = saved.geminiApiKey;
+    geminiModel = saved.geminiModel;
+    ollamaModel = saved.ollamaModel;
+    settingsSavedMessage = "Settings saved";
+    mg30Store.notify("success", "AI settings saved");
   }
 
   function canPersistBeforeRun() {
-    if (provider === 'gemini' && !geminiApiKey.trim()) return false
-    if (mode === 'create' && (!songName.trim() || !instrumentName.trim())) return false
-    if (mode === 'refine' && (!parsedBaseConfig || !refinementPrompt.trim())) return false
-    return true
+    if (provider === "gemini" && !geminiApiKey.trim()) return false;
+    if (mode === "create" && (!songName.trim() || !instrumentName.trim())) return false;
+    if (mode === "refine" && (!parsedBaseConfig || !refinementPrompt.trim())) return false;
+    return true;
   }
 
   async function handleGenerateAndLoad() {
     if (canPersistBeforeRun()) {
-      persistSettings()
+      persistSettings();
     }
-    const result = await runAiGenerateAndLoadWorkflow(currentWorkflowParams())
-    if (result.savedPresets) savedPresets = result.savedPresets
-    if (result.previousConfigBackup !== undefined) previousConfigBackup = result.previousConfigBackup
-    if (result.nextBaseConfigJson) baseConfigJson = result.nextBaseConfigJson
-    if (result.nextBasePresetLabel) basePresetLabel = result.nextBasePresetLabel
+    const result = await runAiGenerateAndLoadWorkflow(currentWorkflowParams());
+    if (result.savedPresets) savedPresets = result.savedPresets;
+    if (result.previousConfigBackup !== undefined)
+      previousConfigBackup = result.previousConfigBackup;
+    if (result.nextBaseConfigJson) baseConfigJson = result.nextBaseConfigJson;
+    if (result.nextBasePresetLabel) basePresetLabel = result.nextBasePresetLabel;
     if (result.resetCreateForm) {
-      songName = ''
-      artistName = ''
-      instrumentName = ''
-      additionalInfo = ''
+      songName = "";
+      artistName = "";
+      instrumentName = "";
+      additionalInfo = "";
     }
     if (result.resetRefinePrompt) {
-      refinementPrompt = ''
+      refinementPrompt = "";
     }
     if (result.ok) {
-      await goto('/ai-info')
+      await goto(resolve("/ai-info"));
     }
   }
 
   async function handleRevertPrevious() {
-    const reverted = await revertPreviousAiConfig(previousConfigBackup, basePresetLabel)
-    if (!reverted.ok) return
+    const reverted = await revertPreviousAiConfig(previousConfigBackup, basePresetLabel);
+    if (!reverted.ok) return;
     if (reverted.nextBaseConfigJson) {
-      baseConfigJson = reverted.nextBaseConfigJson
+      baseConfigJson = reverted.nextBaseConfigJson;
     }
-    previousConfigBackup = null
+    previousConfigBackup = null;
   }
 
   async function handleCopyWebChatPrompt() {
     try {
-      mg30Store.status = await copyAiWebChatPrompt(currentWorkflowParams())
+      const message = await copyAiWebChatPrompt(currentWorkflowParams());
+      mg30Store.notify(message.kind, message.text);
     } catch (err) {
-      mg30Store.status = `❌ ${err instanceof Error ? err.message : String(err)}`
+      mg30Store.notify("error", err instanceof Error ? err.message : String(err));
     }
   }
 </script>
@@ -173,18 +176,18 @@
           <button
             type="button"
             class="mode-tab"
-            class:active={mode === 'create'}
-            onclick={() => (mode = 'create')}
+            class:active={mode === "create"}
+            onclick={() => (mode = "create")}
           >
             NEW TONE
           </button>
           <button
             type="button"
             class="mode-tab"
-            class:active={mode === 'refine'}
+            class:active={mode === "refine"}
             onclick={() => {
-              mode = 'refine'
-              syncBaseConfig(false)
+              mode = "refine";
+              syncBaseConfig(false);
             }}
           >
             REFINE CURRENT PATCH
@@ -211,17 +214,12 @@
 
       <section class="form-card">
         <div class="card-head">
-          <span class="eyebrow">{mode === 'create' ? 'Tone brief' : 'Refinement brief'}</span>
+          <span class="eyebrow">{mode === "create" ? "Tone brief" : "Refinement brief"}</span>
           <span class="card-hint">* required</span>
         </div>
         <div class="card-body">
-          {#if mode === 'create'}
-            <NewToneForm
-              bind:songName
-              bind:artistName
-              bind:instrumentName
-              bind:additionalInfo
-            />
+          {#if mode === "create"}
+            <NewToneForm bind:songName bind:artistName bind:instrumentName bind:additionalInfo />
           {:else}
             <RefinePatchForm
               {savedPresets}
@@ -236,9 +234,9 @@
           {/if}
         </div>
         <p class="card-foot">
-          {mode === 'create'
-            ? 'Generating saves the patch to your library, sends it to the pedal, then opens its notes.'
-            : 'The prompt is applied to the base patch above: block order, models, and parameters can all change.'}
+          {mode === "create"
+            ? "Generating saves the patch to your library, sends it to the pedal, then opens its notes."
+            : "The prompt is applied to the base patch above: block order, models, and parameters can all change."}
         </p>
       </section>
     </div>
@@ -247,13 +245,13 @@
   {#snippet footer()}
     <div class="footer-bar">
       <button type="button" class="copy-prompt-btn btn" onclick={handleCopyWebChatPrompt}>
-        {mode === 'refine' ? 'COPY REFINE PROMPT' : 'COPY PROMPT FOR WEB CHAT'}
+        {mode === "refine" ? "COPY REFINE PROMPT" : "COPY PROMPT FOR WEB CHAT"}
       </button>
       <MG30FooterActions
-        loadLabel={mode === 'refine' ? 'REFINE & LOAD TO DEVICE' : 'GENERATE & LOAD TO DEVICE'}
+        loadLabel={mode === "refine" ? "REFINE & LOAD TO DEVICE" : "GENERATE & LOAD TO DEVICE"}
         disableReset={!mg30Store.isConnected ||
           mg30Store.isResettingBypass ||
-          mg30Store.appState === 'loading'}
+          mg30Store.appState === "loading"}
         disableLoad={disableGenerate}
         onReset={() => mg30Store.resetAllBypass()}
         onLoad={handleGenerateAndLoad}
@@ -321,7 +319,7 @@
       0 1px 2px rgb(0 0 0 / 50%);
   }
   .mode-tab.active::after {
-    content: '';
+    content: "";
     position: absolute;
     left: 12px;
     right: 12px;

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  resolveModelSelection,
-  resolveParameterChange,
-} from "$lib/mg30/midiMapping";
+import { resolveModelSelection, resolveParameterChange } from "$lib/mg30/midiMapping";
 
 describe("MIDI model and parameter mapping", () => {
   it("maps known models to their block select CC and one-based index", () => {
@@ -22,34 +19,23 @@ describe("MIDI model and parameter mapping", () => {
 
   it("maps numeric compressor parameters through model parameter order", () => {
     expect(
-      resolveParameterChange(
-        "compressor",
-        "studioComp",
-        "threshold",
-        50,
-        "compressor",
-      ),
+      resolveParameterChange("compressor", "studioComp", "threshold", 50, "compressor"),
     ).toEqual({ cc: 14, value: 50, knobIndex: 1 });
     expect(
-      resolveParameterChange(
-        "compressor",
-        "studioComp",
-        "notAParameter",
-        50,
-        "compressor",
-      ),
+      resolveParameterChange("compressor", "studioComp", "notAParameter", 50, "compressor"),
     ).toBeNull();
   });
 
   it("maps IR controls and string-valued mic options", () => {
-    expect(
-      resolveParameterChange("ir", "jz120", "irMicType", "u87", "ir"),
-    ).toEqual({ cc: 66, value: 2, knobIndex: 1 });
-    expect(
-      resolveParameterChange("ir", "jz120", "lowCut", 50, "ir"),
-    ).toMatchObject({ cc: 69, knobIndex: 4 });
-    expect(
-      resolveParameterChange("amp", "starlift", "bass", 50, "ir"),
-    ).toBeNull();
+    expect(resolveParameterChange("ir", "jz120", "irMicType", "u87", "ir")).toEqual({
+      cc: 66,
+      value: 2,
+      knobIndex: 1,
+    });
+    expect(resolveParameterChange("ir", "jz120", "lowCut", 50, "ir")).toMatchObject({
+      cc: 69,
+      knobIndex: 4,
+    });
+    expect(resolveParameterChange("amp", "starlift", "bass", 50, "ir")).toBeNull();
   });
 });

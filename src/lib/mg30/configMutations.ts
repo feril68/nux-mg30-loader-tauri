@@ -1,12 +1,5 @@
-import {
-  buildDefaultParamsForModel,
-  irCabinetHasMic,
-} from "$lib/mg30/blockHelpers";
-import {
-  getSwapTargetBlock,
-  isSwappableBlock,
-  SWAPPABLE_BLOCKS,
-} from "$lib/mg30/swap";
+import { buildDefaultParamsForModel, irCabinetHasMic } from "$lib/mg30/blockHelpers";
+import { getSwapTargetBlock, isSwappableBlock, SWAPPABLE_BLOCKS } from "$lib/mg30/swap";
 import type { EffectBlock, MG30FullConfig } from "$lib/mg30/types/mg30";
 
 export const DEFAULT_MG30_CHAIN: EffectBlock[] = [
@@ -34,11 +27,8 @@ export function resolveReorderMode(
   config: Pick<MG30FullConfig, "chainOrder" | "compressor" | "efx" | "mod">,
   defaultChain: EffectBlock[] = DEFAULT_MG30_CHAIN,
 ): "fast" | "stable" {
-  const anySwapEnabled = SWAPPABLE_BLOCKS.some((block) =>
-    Boolean(config[block]?.isSwap),
-  );
-  return anySwapEnabled ||
-    hasNonDefaultChainOrder(config.chainOrder, defaultChain)
+  const anySwapEnabled = SWAPPABLE_BLOCKS.some((block) => Boolean(config[block]?.isSwap));
+  return anySwapEnabled || hasNonDefaultChainOrder(config.chainOrder, defaultChain)
     ? "stable"
     : "fast";
 }
@@ -95,9 +85,7 @@ export function applyChainReorderToConfig(
   const next = mutateMG30Config(
     currentConfig,
     (draft) => {
-      const currentOrder = draft.chainOrder?.length
-        ? [...draft.chainOrder]
-        : [...defaultChain];
+      const currentOrder = draft.chainOrder?.length ? [...draft.chainOrder] : [...defaultChain];
       const fromIndex = currentOrder.indexOf(sourceBlock);
       const toIndex = currentOrder.indexOf(targetBlock);
       if (fromIndex === -1 || toIndex === -1) return;
@@ -138,9 +126,7 @@ export function applyBlockModelChangeToConfig(
           lowCut: 50,
           highCut: 8000,
         },
-        micConfig: hasMic
-          ? { irMicType: nextMicType, irMicPosition: nextMicPos }
-          : {},
+        micConfig: hasMic ? { irMicType: nextMicType, irMicPosition: nextMicPos } : {},
       };
       return;
     }

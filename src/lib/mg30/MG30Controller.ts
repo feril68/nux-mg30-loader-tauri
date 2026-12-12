@@ -6,15 +6,9 @@ import {
   buildSwapSyncSysEx,
 } from "./core/sysex";
 import { CC_MAPPING_DICT, MODEL_BASE_DICT } from "./constants";
-import type {
-  EffectBlock,
-  MG30FullConfig,
-} from "./types/mg30";
+import type { EffectBlock, MG30FullConfig } from "./types/mg30";
 import type { SwappableBlock } from "./swap";
-import {
-  resolveModelSelection,
-  resolveParameterChange,
-} from "./midiMapping";
+import { resolveModelSelection, resolveParameterChange } from "./midiMapping";
 import {
   applyConfiguredChainOrder as sendConfiguredChainOrder,
   type ChainOrderTransport,
@@ -37,22 +31,20 @@ export class MG30Controller {
     setParam: (block, model, param, value, modelSourceBlock) =>
       this.setParam(block, model, param, value, modelSourceBlock),
     applySwapActivation: (block) => this.applySwapActivation(block),
-    applyConfiguredChainOrder: (config) =>
-      this.applyConfiguredChainOrder(config),
+    applyConfiguredChainOrder: (config) => this.applyConfiguredChainOrder(config),
   });
-  private readonly bypassSelectSequence: Array<{ cc: number; value: number }> =
-    [
-      { cc: 1, value: 67 },
-      { cc: 2, value: 66 },
-      { cc: 3, value: 92 },
-      { cc: 4, value: 65 },
-      { cc: 5, value: 65 },
-      { cc: 6, value: 67 },
-      { cc: 7, value: 66 },
-      { cc: 8, value: 65 },
-      { cc: 9, value: 67 },
-      { cc: 10, value: 65 },
-    ];
+  private readonly bypassSelectSequence: Array<{ cc: number; value: number }> = [
+    { cc: 1, value: 67 },
+    { cc: 2, value: 66 },
+    { cc: 3, value: 92 },
+    { cc: 4, value: 65 },
+    { cc: 5, value: 65 },
+    { cc: 6, value: 67 },
+    { cc: 7, value: 66 },
+    { cc: 8, value: 65 },
+    { cc: 9, value: 67 },
+    { cc: 10, value: 65 },
+  ];
   async init(onChange: () => void): Promise<void> {
     await this.engine.setup(onChange);
   }
@@ -87,9 +79,7 @@ export class MG30Controller {
     if (!command) return;
 
     this.engine.sendCC(command.cc, command.value);
-    console.log(
-      `MIDI -> Set ${block} to ${modelName} (source: ${modelSourceBlock})`,
-    );
+    console.log(`MIDI -> Set ${block} to ${modelName} (source: ${modelSourceBlock})`);
   }
 
   setParam(
@@ -99,13 +89,7 @@ export class MG30Controller {
     rawValue: number | string,
     modelSourceBlock: EffectBlock = block,
   ): void {
-    const command = resolveParameterChange(
-      block,
-      model,
-      param,
-      rawValue,
-      modelSourceBlock,
-    );
+    const command = resolveParameterChange(block, model, param, rawValue, modelSourceBlock);
     if (!command) return;
 
     this.engine.sendCC(command.cc, command.value);
@@ -161,9 +145,7 @@ export class MG30Controller {
     console.log(`MIDI -> Activated swap for ${block}`);
   }
 
-  private async applyConfiguredChainOrder(
-    config: MG30FullConfig,
-  ): Promise<void> {
+  private async applyConfiguredChainOrder(config: MG30FullConfig): Promise<void> {
     await sendConfiguredChainOrder(
       config,
       (key): key is EffectBlock => key in MODEL_BASE_DICT,

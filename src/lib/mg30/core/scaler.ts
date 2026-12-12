@@ -1,11 +1,7 @@
 import { KNOB_SCALE } from "../constants/scales";
 
-export const scaleToMidi = (
-  parameterName: string,
-  inputValue: number,
-): number => {
-  const rangeStr =
-    (KNOB_SCALE as Record<string, string>)[parameterName] || "0-100";
+export const scaleToMidi = (parameterName: string, inputValue: number): number => {
+  const rangeStr = (KNOB_SCALE as Record<string, string>)[parameterName] || "0-100";
 
   const match = rangeStr.match(/^(-?\d+\.?\d*)-(-?\d+\.?\d*)$/);
 

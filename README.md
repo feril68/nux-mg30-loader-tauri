@@ -73,6 +73,24 @@ npm run build
 npm run tauri -- build
 ```
 
+## Quality gates
+
+The repository enforces one style and one lint baseline. Run the same checks
+locally that CI runs on every push and pull request:
+
+```powershell
+npm run format:check   # Prettier, including Svelte files
+npm run lint           # ESLint (TypeScript + eslint-plugin-svelte)
+npm run check          # svelte-check / TypeScript
+npm run test           # Vitest unit tests
+npm run test:e2e       # Playwright, mocked Tauri bridge
+```
+
+`npm run format` rewrites files in place, and `npm run lint:fix` applies the
+automatic ESLint fixes. CI (`.github/workflows/ci.yml`) runs format, lint,
+types, unit tests and a production build in one job, and the Playwright suite in
+a second job.
+
 ## Connecting to an MG-30
 
 1. Connect the MG-30 over USB and make sure Windows recognizes it as a MIDI
@@ -121,17 +139,7 @@ The following is a valid minimal structure:
 ```json
 {
   "reorderMode": "fast",
-  "chainOrder": [
-    "noiseGate",
-    "compressor",
-    "efx",
-    "amp",
-    "ir",
-    "eq",
-    "mod",
-    "delay",
-    "reverb"
-  ],
+  "chainOrder": ["noiseGate", "compressor", "efx", "amp", "ir", "eq", "mod", "delay", "reverb"],
   "wah": {},
   "compressor": {},
   "efx": {},

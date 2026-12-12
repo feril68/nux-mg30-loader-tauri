@@ -5,9 +5,7 @@ import { renderMarkdown } from "$lib/ai/renderMarkdown";
 
 describe("renderMarkdown", () => {
   it("renders headings, lists, emphasis, and escaped newlines", () => {
-    const html = renderMarkdown(
-      "### Tone Design Notes\\n- **Amp Model**: `agl`\\n- Clear attack",
-    );
+    const html = renderMarkdown("### Tone Design Notes\\n- **Amp Model**: `agl`\\n- Clear attack");
     const rendered = document.createElement("div");
     rendered.innerHTML = html;
 
@@ -18,9 +16,7 @@ describe("renderMarkdown", () => {
   });
 
   it("sanitizes unsafe HTML and link protocols", () => {
-    const html = renderMarkdown(
-      '<img src="x" onerror="alert(1)"> [unsafe](javascript:alert(1))',
-    );
+    const html = renderMarkdown('<img src="x" onerror="alert(1)"> [unsafe](javascript:alert(1))');
 
     expect(html).not.toContain("onerror");
     expect(html).not.toContain("javascript:");

@@ -1,10 +1,5 @@
-import { MODEL_BASE_DICT } from "$lib/mg30/constants";
 import { MIDI_TIMING } from "$lib/mg30/core/sysex";
-import type {
-  EffectBlock,
-  MG30BlockConfig,
-  MG30FullConfig,
-} from "$lib/mg30/types/mg30";
+import type { EffectBlock, MG30BlockConfig, MG30FullConfig } from "$lib/mg30/types/mg30";
 import {
   getModelSourceBlock,
   getSwapTargetBlock,
@@ -29,11 +24,7 @@ const PROCESSING_ORDER: EffectBlock[] = [
 export interface ConfigLoaderCallbacks {
   isConnected(): boolean;
   wait(ms: number): Promise<void>;
-  setBlockModel(
-    block: EffectBlock,
-    modelName: string,
-    modelSourceBlock?: EffectBlock,
-  ): void;
+  setBlockModel(block: EffectBlock, modelName: string, modelSourceBlock?: EffectBlock): void;
   setParam(
     block: EffectBlock,
     model: string,
@@ -43,10 +34,6 @@ export interface ConfigLoaderCallbacks {
   ): void;
   applySwapActivation(block: SwappableBlock): Promise<void>;
   applyConfiguredChainOrder(config: MG30FullConfig): Promise<void>;
-}
-
-function isKnownBlock(key: string): key is EffectBlock {
-  return key in MODEL_BASE_DICT;
 }
 
 function isSwapEnabled(data: MG30BlockConfig): boolean {
@@ -146,10 +133,7 @@ export class MG30ConfigLoader {
     return true;
   }
 
-  private async handleStandard(
-    block: EffectBlock,
-    data: MG30BlockConfig,
-  ): Promise<void> {
+  private async handleStandard(block: EffectBlock, data: MG30BlockConfig): Promise<void> {
     if (!data.name || !this.callbacks.isConnected()) return;
     const modelName = data.name;
     const modelSourceBlock = getModelSourceBlock(block, data);
@@ -186,12 +170,7 @@ export class MG30ConfigLoader {
     }
     if (data.micConfig?.irMicPosition) {
       if (!this.callbacks.isConnected()) return;
-      this.callbacks.setParam(
-        "ir",
-        name,
-        "irMicPosition",
-        data.micConfig.irMicPosition,
-      );
+      this.callbacks.setParam("ir", name, "irMicPosition", data.micConfig.irMicPosition);
       await this.callbacks.wait(MIDI_TIMING.blockApplyDelayMs);
     }
 

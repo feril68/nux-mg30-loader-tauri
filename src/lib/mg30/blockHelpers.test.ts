@@ -13,9 +13,7 @@ import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 describe("MG-30 block helpers", () => {
   it("resolves block model names and available models", () => {
     expect(getBlockModelName("compressor", { name: "kComp" })).toBe("kComp");
-    expect(
-      getBlockModelName("ir", { cabinetName: "jz120" }),
-    ).toBe("jz120");
+    expect(getBlockModelName("ir", { cabinetName: "jz120" })).toBe("jz120");
     expect(getBlockModelName("amp")).toBe("");
     expect(getAvailableModelsForBlock("compressor")).toContain("kComp");
     expect(getAvailableModelsForBlock("ir")).toContain("jz120");
@@ -46,9 +44,7 @@ describe("MG-30 block helpers", () => {
       level: 50,
       clipping: 50,
     });
-    expect(buildDefaultParamsForModel("compressor", "unknown", "compressor")).toEqual(
-      {},
-    );
+    expect(buildDefaultParamsForModel("compressor", "unknown", "compressor")).toEqual({});
     expect(buildDefaultParamsForModel("ir", "jz120", "ir")).toEqual({});
   });
 

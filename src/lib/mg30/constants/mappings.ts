@@ -9,18 +9,18 @@ export const CC_MAPPING_DICT = {
     mod: 6,
     delay: 7,
     reverb: 8,
-    ir: 9
+    ir: 9,
   },
   knob: {
     wah: {
       1: 12,
-      2: 13
+      2: 13,
     },
     compressor: {
       1: 14,
       2: 15,
       3: 16,
-      4: 17
+      4: 17,
     },
     efx: {
       1: 18,
@@ -28,7 +28,7 @@ export const CC_MAPPING_DICT = {
       3: 20,
       4: 21,
       5: 22,
-      6: 23
+      6: 23,
     },
     amp: {
       1: 24,
@@ -38,7 +38,7 @@ export const CC_MAPPING_DICT = {
       5: 28,
       6: 29,
       7: 30,
-      8: 31
+      8: 31,
     },
     eq: {
       1: 32,
@@ -52,13 +52,13 @@ export const CC_MAPPING_DICT = {
       9: 40,
       10: 41,
       11: 42,
-      12: 43
+      12: 43,
     },
     noiseGate: {
       1: 44,
       2: 45,
       3: 46,
-      4: 47
+      4: 47,
     },
     mod: {
       1: 48,
@@ -66,7 +66,7 @@ export const CC_MAPPING_DICT = {
       3: 50,
       4: 51,
       5: 52,
-      6: 53
+      6: 53,
     },
     delay: {
       1: 54,
@@ -76,13 +76,13 @@ export const CC_MAPPING_DICT = {
       5: 58,
       6: 59,
       7: 60,
-      8: 61
+      8: 61,
     },
     reverb: {
       1: 62,
       2: 63,
       3: 64,
-      4: 65
+      4: 65,
     },
     ir: {
       1: 66,
@@ -90,7 +90,7 @@ export const CC_MAPPING_DICT = {
       3: 68,
       4: 69,
       5: 70,
-      6: 71
-    }
-  }
-}
+      6: 71,
+    },
+  },
+};

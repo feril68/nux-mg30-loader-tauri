@@ -2,10 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
-import {
-  resolveBasePresetById,
-  resolveInitialBaseConfig,
-} from "$lib/ai/baseConfigSelection";
+import { resolveBasePresetById, resolveInitialBaseConfig } from "$lib/ai/baseConfigSelection";
 import { saveGeneratedJsonOutput } from "$lib/ai/storage";
 import { savePresetToLibrary } from "$lib/mg30/presetLibrary";
 
@@ -26,12 +23,8 @@ describe("AI base config selection", () => {
   it("prefers current editor text unless forced to refresh", () => {
     saveGeneratedJsonOutput("stored patch");
 
-    expect(resolveInitialBaseConfig("editor text").baseConfigJson).toBe(
-      "editor text",
-    );
-    expect(resolveInitialBaseConfig("editor text", true).baseConfigJson).toBe(
-      "stored patch",
-    );
+    expect(resolveInitialBaseConfig("editor text").baseConfigJson).toBe("editor text");
+    expect(resolveInitialBaseConfig("editor text", true).baseConfigJson).toBe("stored patch");
   });
 
   it("prefers the active preset over stored generated JSON when forced", () => {
@@ -54,11 +47,12 @@ describe("AI base config selection", () => {
   it("resolves selected presets and falls back when an id is stale", () => {
     const [saved] = savePresetToLibrary("Saved preset", DEFAULT_MG30_CONFIG);
 
-    expect(
-      resolveBasePresetById(saved.id, [saved], "", "Current"),
-    ).toMatchObject({ basePresetLabel: "Saved preset" });
-    expect(
-      resolveBasePresetById("missing", [saved], "current-json", "Current"),
-    ).toEqual({ baseConfigJson: "current-json", basePresetLabel: "Current" });
+    expect(resolveBasePresetById(saved.id, [saved], "", "Current")).toMatchObject({
+      basePresetLabel: "Saved preset",
+    });
+    expect(resolveBasePresetById("missing", [saved], "current-json", "Current")).toEqual({
+      baseConfigJson: "current-json",
+      basePresetLabel: "Current",
+    });
   });
 });

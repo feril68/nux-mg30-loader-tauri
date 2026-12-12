@@ -1,16 +1,16 @@
 <script lang="ts">
-  import type { SavedPreset } from '$lib/mg30/presetLibrary'
-  import type { MG30FullConfig } from '$lib/mg30/types/mg30'
+  import type { SavedPreset } from "$lib/mg30/presetLibrary";
+  import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 
   interface Props {
-    savedPresets: SavedPreset[]
-    activePresetName: string
-    selectedBasePresetId: string
-    refinementPrompt: string
-    baseConfigJson: string
-    parsedBaseConfig: MG30FullConfig | null
-    onSelectBasePreset: () => void
-    onApplyQuickTweak: (tweak: string) => void
+    savedPresets: SavedPreset[];
+    activePresetName: string;
+    selectedBasePresetId: string;
+    refinementPrompt: string;
+    baseConfigJson: string;
+    parsedBaseConfig: MG30FullConfig | null;
+    onSelectBasePreset: () => void;
+    onApplyQuickTweak: (tweak: string) => void;
   }
 
   let {
@@ -21,22 +21,27 @@
     baseConfigJson = $bindable(),
     parsedBaseConfig,
     onSelectBasePreset,
-    onApplyQuickTweak
-  }: Props = $props()
+    onApplyQuickTweak,
+  }: Props = $props();
 
   const QUICK_TWEAKS = [
-    'Make it brighter for single-coils',
-    'Add subtle slapback delay',
-    'More amp gain & tighter low end',
-    'Add lush ambient reverb',
-    'Tame harsh 3k-6k highs'
-  ]
+    "Make it brighter for single-coils",
+    "Add subtle slapback delay",
+    "More amp gain & tighter low end",
+    "Add lush ambient reverb",
+    "Tame harsh 3k-6k highs",
+  ];
 </script>
 
 <div class="refine-form">
   <div class="field field--wide">
     <label for="base-preset">Base Patch to Refine</label>
-    <select id="base-preset" class="ctl" bind:value={selectedBasePresetId} onchange={onSelectBasePreset}>
+    <select
+      id="base-preset"
+      class="ctl"
+      bind:value={selectedBasePresetId}
+      onchange={onSelectBasePreset}
+    >
       <option value="__last__">Active / Last Edited Patch ({activePresetName})</option>
       {#each savedPresets as preset (preset.id)}
         <option value={preset.id}>{preset.name}</option>
@@ -66,8 +71,13 @@
     <div class="field-head">
       <label for="base-json">Current Config JSON</label>
       <span class="json-state" class:is-valid={!!parsedBaseConfig}>
-        <span class="led" class:led--on={!!parsedBaseConfig} class:led--amber={!parsedBaseConfig} aria-hidden="true"></span>
-        {parsedBaseConfig ? 'Parsed' : 'Paste valid MG-30 JSON'}
+        <span
+          class="led"
+          class:led--on={!!parsedBaseConfig}
+          class:led--amber={!parsedBaseConfig}
+          aria-hidden="true"
+        ></span>
+        {parsedBaseConfig ? "Parsed" : "Paste valid MG-30 JSON"}
       </span>
     </div>
     <textarea
@@ -76,8 +86,7 @@
       bind:value={baseConfigJson}
       rows="6"
       spellcheck="false"
-      placeholder="Paste an MG-30 JSON preset here or select one above..."
-    ></textarea>
+      placeholder="Paste an MG-30 JSON preset here or select one above..."></textarea>
   </div>
 </div>
 
@@ -147,7 +156,7 @@
       background 0.12s ease;
   }
   .tweak-chip::before {
-    content: '+ ';
+    content: "+ ";
     color: var(--ink-3);
   }
   .tweak-chip:hover {

@@ -26,18 +26,12 @@ describe("AI prompt and provider adapter", () => {
       throw new Error(`Unexpected command: ${command}`);
     });
 
-    const generated = await useOllama().generateConfig(
-      " Song ",
-      "",
-      "Guitar",
-      "",
-      {
-        provider: "gemini",
-        geminiApiKey: " key ",
-        geminiModel: " model ",
-        ollamaModel: "unused",
-      },
-    );
+    const generated = await useOllama().generateConfig(" Song ", "", "Guitar", "", {
+      provider: "gemini",
+      geminiApiKey: " key ",
+      geminiModel: " model ",
+      ollamaModel: "unused",
+    });
 
     expect(generated).toEqual({
       config: DEFAULT_MG30_CONFIG,

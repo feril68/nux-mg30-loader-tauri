@@ -1,23 +1,23 @@
 <script lang="ts">
   interface Props {
-    loadLabel: string
-    resetLabel?: string
-    resetTitle?: string
-    disableReset?: boolean
-    disableLoad?: boolean
-    onReset: () => void
-    onLoad: () => void
+    loadLabel: string;
+    resetLabel?: string;
+    resetTitle?: string;
+    disableReset?: boolean;
+    disableLoad?: boolean;
+    onReset: () => void;
+    onLoad: () => void;
   }
 
   let {
     loadLabel,
-    resetLabel = 'BYPASS ALL',
-    resetTitle = 'Bypass every block on the MG-30',
+    resetLabel = "BYPASS ALL",
+    resetTitle = "Bypass every block on the MG-30",
     disableReset = false,
     disableLoad = false,
     onReset,
-    onLoad
-  }: Props = $props()
+    onLoad,
+  }: Props = $props();
 </script>
 
 <div class="footer-actions">

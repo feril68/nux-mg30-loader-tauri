@@ -28,9 +28,7 @@ describe("MG-30 swap helpers", () => {
     expect(getModelSourceBlock("compressor", { isSwap: true })).toBe("efx");
     expect(getModelSourceBlock("efx", { isSwap: true })).toBe("mod");
     expect(getModelSourceBlock("mod", { isSwap: true })).toBe("efx");
-    expect(getModelSourceBlock("compressor", { isSwap: false })).toBe(
-      "compressor",
-    );
+    expect(getModelSourceBlock("compressor", { isSwap: false })).toBe("compressor");
     expect(getModelSourceBlock("compressor")).toBe("compressor");
     expect(getModelSourceBlock("amp", { isSwap: true })).toBe("amp");
   });

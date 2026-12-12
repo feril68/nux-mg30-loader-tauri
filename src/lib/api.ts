@@ -18,12 +18,8 @@ export const api = {
     send: (data: number[]) => invoke<void>("midi_send", { data }),
   },
   ollama: {
-    generate: (payload: {
-      model: string;
-      prompt: string;
-      stream?: boolean;
-      format?: "json";
-    }) => invoke<{ response: string }>("ollama_generate", { payload }),
+    generate: (payload: { model: string; prompt: string; stream?: boolean; format?: "json" }) =>
+      invoke<{ response: string }>("ollama_generate", { payload }),
   },
   gemini: {
     generate: (payload: { apiKey: string; model: string; prompt: string }) =>
@@ -31,7 +27,6 @@ export const api = {
   },
   ai: {
     getChatTemplate: () => invoke<string>("get_chat_template"),
-    getChatReasoningTemplate: () =>
-      invoke<string>("get_chat_reasoning_template"),
+    getChatReasoningTemplate: () => invoke<string>("get_chat_reasoning_template"),
   },
 };

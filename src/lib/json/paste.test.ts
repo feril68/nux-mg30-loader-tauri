@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  extractJsonAndNotesFromPaste,
-  formatPastedJsonIf,
-} from "$lib/json/paste";
+import { extractJsonAndNotesFromPaste, formatPastedJsonIf } from "$lib/json/paste";
 import { resolveJsonEditorPaste } from "$lib/json/editorPaste";
 import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
 import { isMG30FullConfigLike } from "$lib/mg30/mg30JsonValidation";
@@ -23,9 +20,7 @@ describe("JSON paste handling", () => {
       additionalInfo: "AI notes",
     })}\n\`\`\`\nMore notes`;
 
-    expect(
-      extractJsonAndNotesFromPaste(pasted, isMG30FullConfigLike),
-    ).toMatchObject({
+    expect(extractJsonAndNotesFromPaste(pasted, isMG30FullConfigLike)).toMatchObject({
       presetName: "Live patch",
       notes: "Tone notes\n\nMore notes\n\nAI notes",
       formattedJson: expect.any(String),
@@ -37,10 +32,7 @@ describe("JSON paste handling", () => {
       `\`\`\`json\n${JSON.stringify(DEFAULT_MG30_CONFIG)}\n\`\`\``,
       isMG30FullConfigLike,
     );
-    const raw = resolveJsonEditorPaste(
-      JSON.stringify(DEFAULT_MG30_CONFIG),
-      isMG30FullConfigLike,
-    );
+    const raw = resolveJsonEditorPaste(JSON.stringify(DEFAULT_MG30_CONFIG), isMG30FullConfigLike);
     const invalid = resolveJsonEditorPaste("not JSON", isMG30FullConfigLike);
 
     expect(fenced.kind).toBe("extracted");
@@ -49,8 +41,6 @@ describe("JSON paste handling", () => {
   });
 
   it("does not format parsed JSON that fails the supplied validator", () => {
-    expect(
-      formatPastedJsonIf('{"amp":{}}', isMG30FullConfigLike),
-    ).toBeNull();
+    expect(formatPastedJsonIf('{"amp":{}}', isMG30FullConfigLike)).toBeNull();
   });
 });

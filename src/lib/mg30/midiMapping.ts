@@ -5,7 +5,6 @@ import { isSwappableBlock, type SwappableBlock } from "./swap";
 
 type SwapRoute = `${SwappableBlock}->${EffectBlock}`;
 type IrCabinetConfig = { parameter?: string[] };
-type StandardModelSourceBlock = Exclude<EffectBlock, "ir">;
 type MidiCommand = { cc: number; value: number };
 type ParameterCommand = MidiCommand & { knobIndex: number };
 
@@ -67,9 +66,7 @@ function resolveIrOptionValue(param: string, rawValue: string): number {
   }
 
   if (param === "irMicPosition") {
-    const index = Object.keys(MODEL_BASE_DICT.ir.irMicPosition).indexOf(
-      rawValue,
-    );
+    const index = Object.keys(MODEL_BASE_DICT.ir.irMicPosition).indexOf(rawValue);
     return index >= 0 ? index : 0;
   }
 
@@ -86,21 +83,16 @@ function resolveKnobIndex(
     if (param === "irMicType") return 1;
     if (param === "irMicPosition") return 2;
 
-    const cabinet = (
-      MODEL_BASE_DICT.ir.irCabinet as Record<
-        string,
-        IrCabinetConfig | undefined
-      >
-    )[model];
+    const cabinet = (MODEL_BASE_DICT.ir.irCabinet as Record<string, IrCabinetConfig | undefined>)[
+      model
+    ];
     const parameterIndex = cabinet?.parameter?.indexOf(param) ?? -1;
     return parameterIndex === -1 ? -1 : parameterIndex + 3;
   }
 
   if (modelSourceBlock === "ir") return -1;
 
-  const parameters = (
-    MODEL_BASE_DICT[modelSourceBlock] as Record<string, string[]>
-  )[model];
+  const parameters = (MODEL_BASE_DICT[modelSourceBlock] as Record<string, string[]>)[model];
   if (!parameters) return -1;
 
   const parameterIndex = parameters.indexOf(param);
@@ -119,12 +111,7 @@ export function resolveParameterChange(
       ? scaleToMidi(param, rawValue)
       : resolveIrOptionValue(param, rawValue);
   const modelKey = model.replace(/_([a-z])/g, (group) => group[1].toUpperCase());
-  const knobIndex = resolveKnobIndex(
-    block,
-    modelSourceBlock,
-    modelKey,
-    param,
-  );
+  const knobIndex = resolveKnobIndex(block, modelSourceBlock, modelKey, param);
   if (knobIndex === -1) return null;
 
   const blockKnobs = CC_MAPPING_DICT.knob[block] as Record<number, number>;

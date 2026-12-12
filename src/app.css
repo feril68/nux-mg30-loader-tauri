@@ -43,10 +43,9 @@
   --r-3: 7px;
 
   --font-ui:
-    'Bahnschrift', 'DIN Alternate', 'Segoe UI Variable Display', 'Segoe UI', system-ui,
-    sans-serif;
-  --font-body: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
+    "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
 
   --shadow-pop: 0 18px 40px rgb(0 0 0 / 65%), 0 2px 6px rgb(0 0 0 / 45%);
 }
@@ -343,7 +342,7 @@ select.ctl option {
 }
 
 /* Range faders: a machined cap on a hairline track */
-input[type='range'] {
+input[type="range"] {
   appearance: none;
   -webkit-appearance: none;
   width: 100%;
@@ -353,7 +352,7 @@ input[type='range'] {
   cursor: pointer;
 }
 
-input[type='range']::-webkit-slider-runnable-track {
+input[type="range"]::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 2px;
   border: 1px solid #2a3033;
@@ -367,7 +366,7 @@ input[type='range']::-webkit-slider-runnable-track {
   box-shadow: inset 0 1px 1px rgb(0 0 0 / 50%);
 }
 
-input[type='range']::-webkit-slider-thumb {
+input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   -webkit-appearance: none;
   width: 10px;
@@ -381,21 +380,21 @@ input[type='range']::-webkit-slider-thumb {
     0 1px 2px rgb(0 0 0 / 70%);
 }
 
-input[type='range']:focus-visible::-webkit-slider-thumb {
+input[type="range"]:focus-visible::-webkit-slider-thumb {
   border-color: var(--amber-hi);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 55%),
     0 0 0 3px var(--amber-wash);
 }
 
-input[type='range']::-moz-range-track {
+input[type="range"]::-moz-range-track {
   height: 3px;
   border-radius: 2px;
   background: #161a1c;
   border: 1px solid #2a3033;
 }
 
-input[type='range']::-moz-range-thumb {
+input[type="range"]::-moz-range-thumb {
   width: 9px;
   height: 14px;
   border: 1px solid #7d5314;

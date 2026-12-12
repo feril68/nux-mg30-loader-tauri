@@ -1,13 +1,11 @@
 import { useOllama } from "$lib/ai/generator";
 import type { AISettings } from "$lib/ai/storage";
+import type { ActivityMessage } from "$lib/mg30/activity";
 import { MG30_MESSAGES } from "$lib/mg30/constants";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
 import type { SavedPreset } from "$lib/mg30/presetLibrary";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
-import {
-  loadGeneratedPatch,
-  persistGeneratedPatch,
-} from "$lib/ai/patchLifecycle";
+import { loadGeneratedPatch, persistGeneratedPatch } from "$lib/ai/patchLifecycle";
 export { revertPreviousAiConfig } from "$lib/ai/patchLifecycle";
 export {
   resolveBasePresetById,
@@ -59,42 +57,38 @@ function buildAutoTitle(
   if (mode === "refine") {
     return `${refineInput.basePresetLabel} (Refined)`;
   }
-  const artistPrefix = createInput.artistName.trim()
-    ? `${createInput.artistName.trim()} - `
-    : "";
+  const artistPrefix = createInput.artistName.trim() ? `${createInput.artistName.trim()} - ` : "";
   return `${artistPrefix}${createInput.songName.trim()} (${createInput.instrumentName.trim()})`;
 }
 
-export function appendQuickTweak(
-  existingPrompt: string,
-  tweak: string,
-): string {
+export function appendQuickTweak(existingPrompt: string, tweak: string): string {
   const trimmed = existingPrompt.trim();
   return trimmed ? `${trimmed}; ${tweak.toLowerCase()}` : tweak;
 }
 
-export function validateAiWorkflowInput(
-  params: RunAiWorkflowParams,
-): string | null {
+export function validateAiWorkflowInput(params: RunAiWorkflowParams): ActivityMessage | null {
   const { mode, settings, createInput, refineInput } = params;
 
   if (settings.provider === "gemini" && !settings.geminiApiKey.trim()) {
-    return "❌ Gemini API key is required";
+    return { kind: "warning", text: "A Gemini API key is required" };
   }
 
-  if (
-    mode === "create" &&
-    (!createInput.songName.trim() || !createInput.instrumentName.trim())
-  ) {
-    return MG30_MESSAGES.aiValidationError;
+  if (mode === "create" && (!createInput.songName.trim() || !createInput.instrumentName.trim())) {
+    return { kind: "warning", text: MG30_MESSAGES.aiValidationError };
   }
 
   if (mode === "refine") {
     if (!refineInput.parsedBaseConfig) {
-      return "⛔ Select or paste a valid MG-30 JSON config to refine";
+      return {
+        kind: "warning",
+        text: "Select or paste a valid MG-30 JSON config to refine",
+      };
     }
     if (!refineInput.refinementPrompt.trim()) {
-      return "⛔ Describe how you want to refine the tone";
+      return {
+        kind: "warning",
+        text: "Describe how you want to refine the tone",
+      };
     }
   }
 
@@ -110,19 +104,19 @@ export async function runAiGenerateAndLoadWorkflow(
     return { ok: false };
   }
 
-  const validationError = validateAiWorkflowInput(params);
-  if (validationError) {
-    mg30Store.status = validationError;
+  const validationIssue = validateAiWorkflowInput(params);
+  if (validationIssue) {
+    mg30Store.notify(validationIssue.kind, validationIssue.text);
     return { ok: false };
   }
 
   mg30Store.appState = "loading";
 
   try {
-    mg30Store.status =
-      mode === "refine"
-        ? "🎛 Refining patch with AI..."
-        : MG30_MESSAGES.aiGenerateStart;
+    mg30Store.notify(
+      "info",
+      mode === "refine" ? MG30_MESSAGES.aiRefining : MG30_MESSAGES.aiGenerateStart,
+    );
 
     const previousConfigBackup =
       mode === "refine" && refineInput.parsedBaseConfig
@@ -154,8 +148,7 @@ export async function runAiGenerateAndLoadWorkflow(
         ok: false,
         savedPresets: persisted.savedPresets,
         previousConfigBackup,
-        nextBaseConfigJson:
-          mode === "refine" ? persisted.formattedJson : undefined,
+        nextBaseConfigJson: mode === "refine" ? persisted.formattedJson : undefined,
         nextBasePresetLabel: mode === "refine" ? autoTitle : undefined,
       };
     }
@@ -164,8 +157,7 @@ export async function runAiGenerateAndLoadWorkflow(
       ok: true,
       savedPresets: persisted.savedPresets,
       previousConfigBackup,
-      nextBaseConfigJson:
-        mode === "refine" ? persisted.formattedJson : undefined,
+      nextBaseConfigJson: mode === "refine" ? persisted.formattedJson : undefined,
       nextBasePresetLabel: mode === "refine" ? autoTitle : undefined,
       resetCreateForm: mode === "create",
       resetRefinePrompt: mode === "refine",
@@ -173,7 +165,10 @@ export async function runAiGenerateAndLoadWorkflow(
   } catch (err) {
     console.error("AI Generate & Load Error:", err);
     mg30Store.appState = "ready";
-    mg30Store.status = `${MG30_MESSAGES.aiLoadError}: ${err instanceof Error ? err.message : String(err)}`;
+    mg30Store.notify(
+      "error",
+      `${MG30_MESSAGES.aiLoadError}: ${err instanceof Error ? err.message : String(err)}`,
+    );
     return { ok: false };
   }
 }

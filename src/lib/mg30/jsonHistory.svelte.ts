@@ -1,9 +1,6 @@
 const MAX_HISTORY = 50;
 
-export function createJsonHistory(
-  initialJson: string,
-  initialBaseline: string = initialJson,
-) {
+export function createJsonHistory(initialJson: string, initialBaseline: string = initialJson) {
   let jsonText = $state(initialJson);
   let baselineJson = $state(initialBaseline);
   let undoStack = $state<string[]>([]);

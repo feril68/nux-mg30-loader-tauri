@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   store: {
     appState: "ready" as "ready" | "loading",
     isConnected: true,
-    status: "",
+    notify: vi.fn(),
   },
   generateConfig: vi.fn(),
   refineConfig: vi.fn(),
@@ -31,9 +31,7 @@ vi.mock("$lib/ai/patchLifecycle", () => ({
   revertPreviousAiConfig: vi.fn(),
 }));
 
-function createParams(
-  overrides: Partial<RunAiWorkflowParams> = {},
-): RunAiWorkflowParams {
+function createParams(overrides: Partial<RunAiWorkflowParams> = {}): RunAiWorkflowParams {
   return {
     mode: "create",
     settings: {
@@ -61,7 +59,7 @@ describe("AI generation workflow", () => {
   beforeEach(() => {
     mocks.store.appState = "ready";
     mocks.store.isConnected = true;
-    mocks.store.status = "";
+    mocks.store.notify.mockClear();
     mocks.generateConfig.mockReset();
     mocks.refineConfig.mockReset();
     mocks.persistGeneratedPatch.mockReset();
@@ -98,10 +96,11 @@ describe("AI generation workflow", () => {
       },
     });
 
-    expect(validateAiWorkflowInput(params)).toBe(
-      "❌ Gemini API key is required",
-    );
-    expect(mocks.store.status).toBe("");
+    expect(validateAiWorkflowInput(params)).toEqual({
+      kind: "warning",
+      text: "A Gemini API key is required",
+    });
+    expect(mocks.store.notify).not.toHaveBeenCalled();
   });
 
   it("trims create inputs, persists the patch, and returns form reset state", async () => {
@@ -142,11 +141,7 @@ describe("AI generation workflow", () => {
 
     const result = await runAiGenerateAndLoadWorkflow(params);
 
-    expect(mocks.refineConfig).toHaveBeenCalledWith(
-      baseConfig,
-      "More chorus",
-      params.settings,
-    );
+    expect(mocks.refineConfig).toHaveBeenCalledWith(baseConfig, "More chorus", params.settings);
     expect(result.ok).toBe(false);
     expect(result.previousConfigBackup).toEqual(baseConfig);
     expect(result.previousConfigBackup).not.toBe(baseConfig);
@@ -157,9 +152,7 @@ describe("AI generation workflow", () => {
   it("does not start a second workflow while loading", async () => {
     mocks.store.appState = "loading";
 
-    await expect(
-      runAiGenerateAndLoadWorkflow(createParams()),
-    ).resolves.toEqual({ ok: false });
+    await expect(runAiGenerateAndLoadWorkflow(createParams())).resolves.toEqual({ ok: false });
     expect(mocks.generateConfig).not.toHaveBeenCalled();
   });
 
@@ -167,10 +160,11 @@ describe("AI generation workflow", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     mocks.generateConfig.mockRejectedValue(new Error("provider unavailable"));
 
-    await expect(
-      runAiGenerateAndLoadWorkflow(createParams()),
-    ).resolves.toEqual({ ok: false });
+    await expect(runAiGenerateAndLoadWorkflow(createParams())).resolves.toEqual({ ok: false });
     expect(mocks.store.appState).toBe("ready");
-    expect(mocks.store.status).toContain("provider unavailable");
+    expect(mocks.store.notify).toHaveBeenCalledWith(
+      "error",
+      expect.stringContaining("provider unavailable"),
+    );
   });
 });

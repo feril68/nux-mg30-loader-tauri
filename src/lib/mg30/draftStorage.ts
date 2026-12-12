@@ -18,9 +18,7 @@ export interface EditorDraft {
 }
 
 function canUseStorage(): boolean {
-  return (
-    typeof window !== "undefined" && typeof window.localStorage !== "undefined"
-  );
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
 export function loadEditorDraft(): EditorDraft | null {
@@ -47,9 +45,7 @@ export function loadEditorDraft(): EditorDraft | null {
   }
 }
 
-export function saveEditorDraft(
-  draft: Omit<EditorDraft, "savedAt">,
-): boolean {
+export function saveEditorDraft(draft: Omit<EditorDraft, "savedAt">): boolean {
   if (!canUseStorage()) return false;
   try {
     window.localStorage.setItem(

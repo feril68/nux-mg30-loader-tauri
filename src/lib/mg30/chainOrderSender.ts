@@ -107,8 +107,7 @@ export async function applyConfiguredChainOrder(
   isKnownBlock: (key: string) => key is EffectBlock,
   transport: ChainOrderTransport,
 ): Promise<void> {
-  const reorderMode: ReorderMode =
-    config.reorderMode === "fast" ? "fast" : "stable";
+  const reorderMode: ReorderMode = config.reorderMode === "fast" ? "fast" : "stable";
   if (reorderMode === "fast") {
     await applyFastChainOrder(config, isKnownBlock, transport);
     return;

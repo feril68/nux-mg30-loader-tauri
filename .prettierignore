@@ -1,0 +1,13 @@
+node_modules/
+.svelte-kit/
+build/
+dist/
+coverage/
+test-results/
+playwright-report/
+src-tauri/target/
+src-tauri/gen/
+static/
+package-lock.json
+.shots/
+.dsh-acl-recovery/

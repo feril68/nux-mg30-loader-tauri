@@ -19,7 +19,5 @@ export function resolveJsonEditorPaste(
   }
 
   const formatted = formatPastedJsonIf(pastedText, shouldFormat);
-  return formatted
-    ? { kind: "formatted", json: formatted }
-    : { kind: "unhandled" };
+  return formatted ? { kind: "formatted", json: formatted } : { kind: "unhandled" };
 }

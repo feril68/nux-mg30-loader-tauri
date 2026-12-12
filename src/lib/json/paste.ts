@@ -1,6 +1,4 @@
-function tryParseJson(
-  text: string,
-): { ok: true; value: unknown } | { ok: false } {
+function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false } {
   try {
     return { ok: true, value: JSON.parse(text) };
   } catch {
@@ -73,12 +71,8 @@ export function stripPresetMetadata(input: Record<string, unknown>): {
   additionalInfo?: string;
 } {
   const cleaned = { ...input };
-  const rawName =
-    typeof cleaned.presetName === "string" ? cleaned.presetName.trim() : "";
-  const rawInfo =
-    typeof cleaned.additionalInfo === "string"
-      ? cleaned.additionalInfo.trim()
-      : "";
+  const rawName = typeof cleaned.presetName === "string" ? cleaned.presetName.trim() : "";
+  const rawInfo = typeof cleaned.additionalInfo === "string" ? cleaned.additionalInfo.trim() : "";
 
   delete cleaned.presetName;
   delete cleaned.additionalInfo;
@@ -104,11 +98,8 @@ export function extractJsonAndNotesFromPaste(
 
     try {
       const parsedObj = JSON.parse(rawJson) as Record<string, unknown>;
-      const { cleaned, presetName, additionalInfo } =
-        stripPresetMetadata(parsedObj);
-      const notes = [surroundingNotes, additionalInfo]
-        .filter(Boolean)
-        .join("\n\n");
+      const { cleaned, presetName, additionalInfo } = stripPresetMetadata(parsedObj);
+      const notes = [surroundingNotes, additionalInfo].filter(Boolean).join("\n\n");
 
       return {
         rawJson,

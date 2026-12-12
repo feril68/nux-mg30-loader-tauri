@@ -1,25 +1,25 @@
 <script lang="ts">
-  import { MODEL_BASE_DICT, BLOCK_LABELS } from '$lib/mg30/constants'
-  import type { EffectBlock, MG30FullConfig } from '$lib/mg30/types/mg30'
+  import { MODEL_BASE_DICT, BLOCK_LABELS } from "$lib/mg30/constants";
+  import type { EffectBlock, MG30FullConfig } from "$lib/mg30/types/mg30";
   import {
     getActiveParamsForConfigBlock,
     getAvailableModelsForBlock,
     getBlockModelName,
-    irCabinetHasMic
-  } from '$lib/mg30/blockHelpers'
-  import { getSwapTargetBlock, isSwappableBlock } from '$lib/mg30/swap'
+    irCabinetHasMic,
+  } from "$lib/mg30/blockHelpers";
+  import { getSwapTargetBlock, isSwappableBlock } from "$lib/mg30/swap";
 
   interface Props {
-    block: EffectBlock
-    config: MG30FullConfig
-    isConnected: boolean
-    isLiveCCEnabled: boolean
-    onClose: () => void
-    onModelChange: (block: EffectBlock, newModel: string) => void
-    onSwapToggle: (block: EffectBlock, nextSwap: boolean) => void
-    onIrMicChange: (field: 'irMicType' | 'irMicPosition', value: string) => void
-    onSliderInput: (block: EffectBlock, paramKey: string, rawValue: number) => void
-    onSliderCommit: () => void
+    block: EffectBlock;
+    config: MG30FullConfig;
+    isConnected: boolean;
+    isLiveCCEnabled: boolean;
+    onClose: () => void;
+    onModelChange: (block: EffectBlock, newModel: string) => void;
+    onSwapToggle: (block: EffectBlock, nextSwap: boolean) => void;
+    onIrMicChange: (field: "irMicType" | "irMicPosition", value: string) => void;
+    onSliderInput: (block: EffectBlock, paramKey: string, rawValue: number) => void;
+    onSliderCommit: () => void;
   }
 
   let {
@@ -32,17 +32,17 @@
     onSwapToggle,
     onIrMicChange,
     onSliderInput,
-    onSliderCommit
-  }: Props = $props()
+    onSliderCommit,
+  }: Props = $props();
 
-  const IR_MIC_TYPES = Object.keys(MODEL_BASE_DICT.ir.irMicType)
-  const IR_MIC_POSITIONS = Object.keys(MODEL_BASE_DICT.ir.irMicPosition)
+  const IR_MIC_TYPES = Object.keys(MODEL_BASE_DICT.ir.irMicType);
+  const IR_MIC_POSITIONS = Object.keys(MODEL_BASE_DICT.ir.irMicPosition);
 
-  let blockCfg = $derived(config[block])
-  let models = $derived(getAvailableModelsForBlock(block, blockCfg))
-  let currentModel = $derived(getBlockModelName(block, blockCfg))
-  let paramData = $derived(getActiveParamsForConfigBlock(config, block))
-  let swapTarget = $derived(isSwappableBlock(block) ? getSwapTargetBlock(block) : null)
+  let blockCfg = $derived(config[block]);
+  let models = $derived(getAvailableModelsForBlock(block, blockCfg));
+  let currentModel = $derived(getBlockModelName(block, blockCfg));
+  let paramData = $derived(getActiveParamsForConfigBlock(config, block));
+  let swapTarget = $derived(isSwappableBlock(block) ? getSwapTargetBlock(block) : null);
 </script>
 
 <section class="knob-drawer">
@@ -65,23 +65,23 @@
       {#if isSwappableBlock(block)}
         <label
           class="swap-toggle"
-          title={`Borrow models from ${swapTarget ? BLOCK_LABELS[swapTarget] : ''}`}
+          title={`Borrow models from ${swapTarget ? BLOCK_LABELS[swapTarget] : ""}`}
         >
           <input
             type="checkbox"
             checked={Boolean(blockCfg?.isSwap)}
             onchange={(e) => onSwapToggle(block, (e.target as HTMLInputElement).checked)}
           />
-          <span>SWAP {swapTarget ? `(${BLOCK_LABELS[swapTarget]})` : ''}</span>
+          <span>SWAP {swapTarget ? `(${BLOCK_LABELS[swapTarget]})` : ""}</span>
         </label>
       {/if}
 
-      {#if block === 'ir' && irCabinetHasMic(currentModel)}
+      {#if block === "ir" && irCabinetHasMic(currentModel)}
         <select
           class="drawer-model-select drawer-model-select--narrow"
           aria-label="IR Mic Type"
-          value={blockCfg?.micConfig?.irMicType || 's57'}
-          onchange={(e) => onIrMicChange('irMicType', (e.target as HTMLSelectElement).value)}
+          value={blockCfg?.micConfig?.irMicType || "s57"}
+          onchange={(e) => onIrMicChange("irMicType", (e.target as HTMLSelectElement).value)}
         >
           {#each IR_MIC_TYPES as mic (mic)}
             <option value={mic}>{mic}</option>
@@ -91,9 +91,8 @@
         <select
           class="drawer-model-select drawer-model-select--narrow"
           aria-label="IR Mic Position"
-          value={blockCfg?.micConfig?.irMicPosition || 'center'}
-          onchange={(e) =>
-            onIrMicChange('irMicPosition', (e.target as HTMLSelectElement).value)}
+          value={blockCfg?.micConfig?.irMicPosition || "center"}
+          onchange={(e) => onIrMicChange("irMicPosition", (e.target as HTMLSelectElement).value)}
         >
           {#each IR_MIC_POSITIONS as pos (pos)}
             <option value={pos}>{pos}</option>
@@ -111,7 +110,7 @@
           class:led--danger={!isConnected}
           aria-hidden="true"
         ></span>
-        {!isConnected ? 'OFFLINE' : isLiveCCEnabled ? 'LIVE CC' : 'PREVIEW · LIVE CC OFF'}
+        {!isConnected ? "OFFLINE" : isLiveCCEnabled ? "LIVE CC" : "PREVIEW · LIVE CC OFF"}
       </span>
       <button type="button" class="drawer-close" aria-label="Close block editor" onclick={onClose}>
         ✕
@@ -124,7 +123,10 @@
       {#each paramData.params as param (param.key)}
         {@const fillPct =
           param.max > param.min
-            ? Math.min(100, Math.max(0, ((param.value - param.min) / (param.max - param.min)) * 100))
+            ? Math.min(
+                100,
+                Math.max(0, ((param.value - param.min) / (param.max - param.min)) * 100),
+              )
             : 0}
         <label class="slider-item">
           <span class="slider-meta">
@@ -247,7 +249,7 @@
     color: var(--ink-2);
     border-color: var(--line-strong);
   }
-  .swap-toggle input[type='checkbox'] {
+  .swap-toggle input[type="checkbox"] {
     appearance: none;
     position: relative;
     width: 22px;
@@ -262,8 +264,8 @@
       background 0.15s ease,
       border-color 0.15s ease;
   }
-  .swap-toggle input[type='checkbox']::after {
-    content: '';
+  .swap-toggle input[type="checkbox"]::after {
+    content: "";
     position: absolute;
     top: 1px;
     left: 1px;
@@ -275,11 +277,11 @@
       transform 0.15s ease,
       background 0.15s ease;
   }
-  .swap-toggle input[type='checkbox']:checked {
+  .swap-toggle input[type="checkbox"]:checked {
     background: rgb(229 160 60 / 22%);
     border-color: var(--amber-edge);
   }
-  .swap-toggle input[type='checkbox']:checked::after {
+  .swap-toggle input[type="checkbox"]:checked::after {
     transform: translateX(10px);
     background: var(--amber);
     box-shadow: 0 0 5px rgb(229 160 60 / 60%);

@@ -56,16 +56,12 @@ describe("BlockEditorDrawer", () => {
     modelSelect!.dispatchEvent(new Event("change", { bubbles: true }));
     expect(onModelChange).toHaveBeenCalledWith("compressor", "roseComp");
 
-    const swapToggle = target.querySelector(
-      'input[type="checkbox"]',
-    ) as HTMLInputElement;
+    const swapToggle = target.querySelector('input[type="checkbox"]') as HTMLInputElement;
     swapToggle.checked = true;
     swapToggle.dispatchEvent(new Event("change", { bubbles: true }));
     expect(onSwapToggle).toHaveBeenCalledWith("compressor", true);
 
-    const firstSlider = target.querySelector(
-      'input[type="range"]',
-    ) as HTMLInputElement;
+    const firstSlider = target.querySelector('input[type="range"]') as HTMLInputElement;
     firstSlider.value = "73";
     firstSlider.dispatchEvent(new Event("input", { bubbles: true }));
     expect(onSliderInput).toHaveBeenCalledWith("compressor", "sustain", 73);
@@ -104,9 +100,7 @@ describe("BlockEditorDrawer", () => {
     expect(target.textContent).toContain("OFFLINE");
     expect(target.querySelectorAll('input[type="range"]')).toHaveLength(3);
 
-    const micType = target.querySelector(
-      'select[aria-label="IR Mic Type"]',
-    ) as HTMLSelectElement;
+    const micType = target.querySelector('select[aria-label="IR Mic Type"]') as HTMLSelectElement;
     micType.value = "u87";
     micType.dispatchEvent(new Event("change", { bubbles: true }));
 
@@ -134,9 +128,7 @@ describe("BlockEditorDrawer", () => {
     });
     cleanup = () => unmount(component);
 
-    expect(target.textContent).toContain(
-      "Block bypassed or has no adjustable knobs.",
-    );
+    expect(target.textContent).toContain("Block bypassed or has no adjustable knobs.");
     expect(target.querySelectorAll('input[type="range"]')).toHaveLength(0);
   });
 });

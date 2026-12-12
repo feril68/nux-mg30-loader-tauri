@@ -28,10 +28,7 @@ describe("editor draft storage", () => {
   });
 
   it("uses the draft text as its own baseline when none was stored", () => {
-    window.localStorage.setItem(
-      DRAFT_KEY,
-      JSON.stringify({ json: '{"amp":{}}', savedAt: 1 }),
-    );
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ json: '{"amp":{}}', savedAt: 1 }));
 
     expect(loadEditorDraft()).toMatchObject({
       json: '{"amp":{}}',

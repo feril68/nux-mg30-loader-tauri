@@ -22,35 +22,20 @@ describe("MG-30 config mutations", () => {
   });
 
   it("rejects swap toggles for blocks that cannot be swapped", () => {
-    expect(
-      applySwapToggleToConfig(DEFAULT_MG30_CONFIG, "amp", true),
-    ).toBeNull();
+    expect(applySwapToggleToConfig(DEFAULT_MG30_CONFIG, "amp", true)).toBeNull();
   });
 
   it("reorders a chain and selects stable mode", () => {
-    const next = applyChainReorderToConfig(
-      DEFAULT_MG30_CONFIG,
-      "reverb",
-      "noiseGate",
-    );
+    const next = applyChainReorderToConfig(DEFAULT_MG30_CONFIG, "reverb", "noiseGate");
 
-    expect(next?.chainOrder).toEqual([
-      "reverb",
-      ...DEFAULT_MG30_CHAIN.slice(0, -1),
-    ]);
+    expect(next?.chainOrder).toEqual(["reverb", ...DEFAULT_MG30_CHAIN.slice(0, -1)]);
     expect(next?.reorderMode).toBe("stable");
   });
 
   it("returns null for no-op or unavailable chain reorders", () => {
+    expect(applyChainReorderToConfig(DEFAULT_MG30_CONFIG, "amp", "amp")).toBeNull();
     expect(
-      applyChainReorderToConfig(DEFAULT_MG30_CONFIG, "amp", "amp"),
-    ).toBeNull();
-    expect(
-      applyChainReorderToConfig(
-        { ...DEFAULT_MG30_CONFIG, chainOrder: ["amp"] },
-        "reverb",
-        "amp",
-      ),
+      applyChainReorderToConfig({ ...DEFAULT_MG30_CONFIG, chainOrder: ["amp"] }, "reverb", "amp"),
     ).toBeNull();
   });
 
@@ -58,12 +43,7 @@ describe("MG-30 config mutations", () => {
     const config = structuredClone(DEFAULT_MG30_CONFIG);
     config.compressor = { isSwap: true, name: "roseComp", parameter: { level: 8 } };
 
-    const next = applyBlockModelChangeToConfig(
-      config,
-      "compressor",
-      "kComp",
-      "compressor",
-    );
+    const next = applyBlockModelChangeToConfig(config, "compressor", "kComp", "compressor");
 
     expect(next.compressor).toEqual({
       isSwap: true,
@@ -81,24 +61,14 @@ describe("MG-30 config mutations", () => {
       micConfig: { irMicType: "u87", irMicPosition: "edge" },
     };
 
-    const withMic = applyBlockModelChangeToConfig(
-      config,
-      "ir",
-      "jz120",
-      "ir",
-    );
+    const withMic = applyBlockModelChangeToConfig(config, "ir", "jz120", "ir");
     expect(withMic.ir).toEqual({
       cabinetName: "jz120",
       cabinetParameter: { levelIr: -2 },
       micConfig: { irMicType: "u87", irMicPosition: "edge" },
     });
 
-    const withoutMic = applyBlockModelChangeToConfig(
-      withMic,
-      "ir",
-      "ampSv410",
-      "ir",
-    );
+    const withoutMic = applyBlockModelChangeToConfig(withMic, "ir", "ampSv410", "ir");
     expect(withoutMic.ir?.micConfig).toEqual({});
   });
 

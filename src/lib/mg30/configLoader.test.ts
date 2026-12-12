@@ -34,18 +34,11 @@ describe("MG30ConfigLoader", () => {
       wait: vi.fn(async (ms: number) => {
         events.push(`wait:${ms}`);
       }),
-      setBlockModel: vi.fn(
-        (block: EffectBlock, model: string, source?: EffectBlock) => {
-          events.push(`model:${block}:${model}:${source ?? block}`);
-        },
-      ),
+      setBlockModel: vi.fn((block: EffectBlock, model: string, source?: EffectBlock) => {
+        events.push(`model:${block}:${model}:${source ?? block}`);
+      }),
       setParam: vi.fn(
-        (
-          block: EffectBlock,
-          _model: string,
-          param: string,
-          value: number | string,
-        ) => {
+        (block: EffectBlock, _model: string, param: string, value: number | string) => {
           events.push(`param:${block}:${param}:${value}`);
         },
       ),

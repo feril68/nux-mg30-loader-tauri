@@ -84,13 +84,8 @@ export function getMG30ValidationIssues(parsed: unknown): string[] {
       issues.push(`${key}.cabinetName must be a string`);
     }
 
-    if (
-      "cabinetParameter" in block &&
-      !isNumberRecord(block.cabinetParameter)
-    ) {
-      issues.push(
-        `${key}.cabinetParameter must be an object with numeric values`,
-      );
+    if ("cabinetParameter" in block && !isNumberRecord(block.cabinetParameter)) {
+      issues.push(`${key}.cabinetParameter must be an object with numeric values`);
     }
 
     if ("micConfig" in block && !isPlainObject(block.micConfig)) {
@@ -101,16 +96,11 @@ export function getMG30ValidationIssues(parsed: unknown): string[] {
   return issues;
 }
 
-export function isMG30FullConfigLike(
-  parsed: unknown,
-): parsed is MG30FullConfig {
+export function isMG30FullConfigLike(parsed: unknown): parsed is MG30FullConfig {
   return getMG30ValidationIssues(parsed).length === 0;
 }
 
-export function formatValidationIssuesForDisplay(
-  issues: string[],
-  maxItems = 3,
-): string {
+export function formatValidationIssuesForDisplay(issues: string[], maxItems = 3): string {
   if (issues.length <= maxItems) return issues.join("; ");
 
   const visible = issues.slice(0, maxItems);

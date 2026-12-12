@@ -1,31 +1,31 @@
 <script lang="ts">
-  import type { SavedPreset } from '$lib/mg30/presetLibrary'
+  import type { SavedPreset } from "$lib/mg30/presetLibrary";
 
   interface Props {
-    savedPresets: SavedPreset[]
-    selectedPresetId: string
-    presetNameInput: string
-    disabledSelect?: boolean
-    disableSave?: boolean
-    disableExport?: boolean
-    disableActions?: boolean
-    disableLoad?: boolean
-    isConnected: boolean
-    isLiveCCEnabled: boolean
-    canUndo: boolean
-    canRedo: boolean
-    canReset: boolean
-    onSelectPreset: (id: string) => void
-    onNameInput: (name: string) => void
-    onSave: () => void
-    onDelete: (id: string) => void
-    onPreview: () => void
-    onLoad: () => void
-    onImportFile: (file: File) => void
-    onExport: () => void
-    onUndo: () => void
-    onRedo: () => void
-    onReset: () => void
+    savedPresets: SavedPreset[];
+    selectedPresetId: string;
+    presetNameInput: string;
+    disabledSelect?: boolean;
+    disableSave?: boolean;
+    disableExport?: boolean;
+    disableActions?: boolean;
+    disableLoad?: boolean;
+    isConnected: boolean;
+    isLiveCCEnabled: boolean;
+    canUndo: boolean;
+    canRedo: boolean;
+    canReset: boolean;
+    onSelectPreset: (id: string) => void;
+    onNameInput: (name: string) => void;
+    onSave: () => void;
+    onDelete: (id: string) => void;
+    onPreview: () => void;
+    onLoad: () => void;
+    onImportFile: (file: File) => void;
+    onExport: () => void;
+    onUndo: () => void;
+    onRedo: () => void;
+    onReset: () => void;
   }
 
   let {
@@ -52,61 +52,61 @@
     onExport,
     onUndo,
     onRedo,
-    onReset
-  }: Props = $props()
+    onReset,
+  }: Props = $props();
 
-  let fileInputRef: HTMLInputElement | null = null
-  let dropdownRef: HTMLDivElement | null = null
-  let isPresetMenuOpen = $state(false)
+  let fileInputRef: HTMLInputElement | null = null;
+  let dropdownRef: HTMLDivElement | null = null;
+  let isPresetMenuOpen = $state(false);
   let selectedPresetName = $derived(
     savedPresets.find((preset) => preset.id === selectedPresetId)?.name ??
-      (selectedPresetId ? 'Preset unavailable' : 'Default preset')
-  )
+      (selectedPresetId ? "Preset unavailable" : "Default preset"),
+  );
 
   function selectPreset(id: string) {
-    selectedPresetId = id
-    onSelectPreset(id)
+    selectedPresetId = id;
+    onSelectPreset(id);
   }
 
   function previewPreset(id: string) {
-    selectPreset(id)
-    onPreview()
-    isPresetMenuOpen = false
-    clearPendingDelete()
+    selectPreset(id);
+    onPreview();
+    isPresetMenuOpen = false;
+    clearPendingDelete();
   }
 
   function loadPreset(id: string) {
-    selectPreset(id)
-    onLoad()
-    isPresetMenuOpen = false
-    clearPendingDelete()
+    selectPreset(id);
+    onLoad();
+    isPresetMenuOpen = false;
+    clearPendingDelete();
   }
 
   // Deleting a saved patch is irreversible, so the first click only arms the
   // button; a second click within the timeout commits.
-  let pendingDeleteId = $state<string | null>(null)
-  let pendingDeleteTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingDeleteId = $state<string | null>(null);
+  let pendingDeleteTimer: ReturnType<typeof setTimeout> | null = null;
 
   function clearPendingDelete() {
     if (pendingDeleteTimer) {
-      clearTimeout(pendingDeleteTimer)
-      pendingDeleteTimer = null
+      clearTimeout(pendingDeleteTimer);
+      pendingDeleteTimer = null;
     }
-    pendingDeleteId = null
+    pendingDeleteId = null;
   }
 
   function requestDelete(id: string) {
     if (pendingDeleteId === id) {
-      clearPendingDelete()
-      onDelete(id)
-      return
+      clearPendingDelete();
+      onDelete(id);
+      return;
     }
-    if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer)
-    pendingDeleteId = id
+    if (pendingDeleteTimer) clearTimeout(pendingDeleteTimer);
+    pendingDeleteId = id;
     pendingDeleteTimer = setTimeout(() => {
-      pendingDeleteId = null
-      pendingDeleteTimer = null
-    }, 5000)
+      pendingDeleteId = null;
+      pendingDeleteTimer = null;
+    }, 5000);
   }
 
   function handleWindowClick(event: MouseEvent) {
@@ -116,28 +116,28 @@
       event.target instanceof Node &&
       !dropdownRef.contains(event.target)
     ) {
-      isPresetMenuOpen = false
-      clearPendingDelete()
+      isPresetMenuOpen = false;
+      clearPendingDelete();
     }
   }
 
   function handleWindowKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') {
-      isPresetMenuOpen = false
-      clearPendingDelete()
+    if (event.key === "Escape") {
+      isPresetMenuOpen = false;
+      clearPendingDelete();
     }
   }
 
   function handleFileChange(event: Event) {
-    const input = event.target as HTMLInputElement
-    const file = input.files?.[0]
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (file) {
-      onImportFile(file)
+      onImportFile(file);
     }
-    input.value = ''
+    input.value = "";
   }
 
-  let rowIndex = $derived(savedPresets.map((_, index) => String(index + 1).padStart(2, '0')))
+  let rowIndex = $derived(savedPresets.map((_, index) => String(index + 1).padStart(2, "0")));
 </script>
 
 <svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
@@ -153,8 +153,8 @@
         aria-label={`Choose preset. Current: ${selectedPresetName}`}
         disabled={disabledSelect}
         onclick={() => {
-          isPresetMenuOpen = !isPresetMenuOpen
-          clearPendingDelete()
+          isPresetMenuOpen = !isPresetMenuOpen;
+          clearPendingDelete();
         }}
       >
         <span class="trigger-label">PATCH</span>
@@ -180,9 +180,13 @@
         <div class="preset-menu" id="preset-menu">
           <div class="preset-menu-heading">
             <span class="eyebrow">Patch library</span>
-            <span class="menu-count num">{String(savedPresets.length).padStart(2, '0')}</span>
+            <span class="menu-count num">{String(savedPresets.length).padStart(2, "0")}</span>
           </div>
-          <div class="preset-menu-row" class:selected={selectedPresetId === ''} data-preset-id="default">
+          <div
+            class="preset-menu-row"
+            class:selected={selectedPresetId === ""}
+            data-preset-id="default"
+          >
             <span class="preset-index num">00</span>
             <span class="preset-name">Default preset</span>
             <div class="preset-actions">
@@ -191,7 +195,7 @@
                 class="preset-action"
                 disabled={disableActions}
                 aria-label="Preview default preset"
-                onclick={() => previewPreset('')}
+                onclick={() => previewPreset("")}
               >
                 PREVIEW
               </button>
@@ -200,7 +204,7 @@
                 class="preset-action primary"
                 disabled={disableActions || disableLoad}
                 aria-label="Load default preset"
-                onclick={() => loadPreset('')}
+                onclick={() => loadPreset("")}
               >
                 LOAD
               </button>
@@ -238,19 +242,15 @@
                   class="preset-action danger"
                   class:is-confirming={pendingDeleteId === preset.id}
                   disabled={disableActions}
-                  aria-label={
-                    pendingDeleteId === preset.id
-                      ? `Confirm delete ${preset.name}`
-                      : `Delete ${preset.name}`
-                  }
-                  title={
-                    pendingDeleteId === preset.id
-                      ? 'Click again to delete this preset permanently'
-                      : 'Delete this preset'
-                  }
+                  aria-label={pendingDeleteId === preset.id
+                    ? `Confirm delete ${preset.name}`
+                    : `Delete ${preset.name}`}
+                  title={pendingDeleteId === preset.id
+                    ? "Click again to delete this preset permanently"
+                    : "Delete this preset"}
                   onclick={() => requestDelete(preset.id)}
                 >
-                  {pendingDeleteId === preset.id ? 'CONFIRM' : 'DELETE'}
+                  {pendingDeleteId === preset.id ? "CONFIRM" : "DELETE"}
                 </button>
               </div>
             </div>
@@ -266,10 +266,10 @@
       class:enabled={isConnected && isLiveCCEnabled}
       class:action-needed={isConnected && !isLiveCCEnabled}
       title={!isConnected
-        ? 'The MG-30 is not connected over USB.'
+        ? "The MG-30 is not connected over USB."
         : isLiveCCEnabled
-          ? 'Live CC is active: edits are sent to the pedal as you make them.'
-          : 'Preview only: load this patch to the device to enable Live CC control.'}
+          ? "Live CC is active: edits are sent to the pedal as you make them."
+          : "Preview only: load this patch to the device to enable Live CC control."}
     >
       <span
         class="led"
@@ -279,10 +279,10 @@
         aria-hidden="true"
       ></span>
       {!isConnected
-        ? 'OFFLINE'
+        ? "OFFLINE"
         : isLiveCCEnabled
-          ? 'LIVE CC ENABLED'
-          : 'PREVIEW · LOAD TO DEVICE FOR LIVE CC'}
+          ? "LIVE CC ENABLED"
+          : "PREVIEW · LOAD TO DEVICE FOR LIVE CC"}
     </span>
   </div>
 
@@ -300,11 +300,7 @@
       <button type="button" class="btn btn--small lib-btn" disabled={disableSave} onclick={onSave}>
         SAVE
       </button>
-      <button
-        type="button"
-        class="btn btn--small lib-btn"
-        onclick={() => fileInputRef?.click()}
-      >
+      <button type="button" class="btn btn--small lib-btn" onclick={() => fileInputRef?.click()}>
         IMPORT
       </button>
       <button
@@ -402,7 +398,7 @@
   .preset-dropdown-trigger:hover:enabled {
     border-color: var(--line-strong);
   }
-  .preset-dropdown-trigger[aria-expanded='true'] {
+  .preset-dropdown-trigger[aria-expanded="true"] {
     border-color: var(--amber-edge);
   }
   .preset-dropdown-trigger:disabled {

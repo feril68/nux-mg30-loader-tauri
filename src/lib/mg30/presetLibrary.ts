@@ -1,9 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { MG30FullConfig } from "./types/mg30";
-import {
-  getMG30ValidationIssues,
-  isMG30FullConfigLike,
-} from "./mg30JsonValidation";
+import { getMG30ValidationIssues, isMG30FullConfigLike } from "./mg30JsonValidation";
 
 export interface SavedPreset {
   id: string;
@@ -16,9 +13,7 @@ export interface SavedPreset {
 const PRESET_LIBRARY_KEY = "mg30_saved_presets_v1";
 
 function canUseStorage(): boolean {
-  return (
-    typeof window !== "undefined" && typeof window.localStorage !== "undefined"
-  );
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
 export function loadSavedPresets(): SavedPreset[] {
@@ -45,16 +40,13 @@ export function savePresetToLibrary(
 ): SavedPreset[] {
   const cleanName = name.trim() || "Untitled Preset";
   const existing = loadSavedPresets();
-  const matchIndex = existing.findIndex(
-    (p) => p.name.toLowerCase() === cleanName.toLowerCase(),
-  );
+  const matchIndex = existing.findIndex((p) => p.name.toLowerCase() === cleanName.toLowerCase());
 
   const entry: SavedPreset = {
     id: matchIndex >= 0 ? existing[matchIndex].id : crypto.randomUUID(),
     name: cleanName,
     config,
-    additionalInfo:
-      additionalInfo?.trim() || existing[matchIndex]?.additionalInfo,
+    additionalInfo: additionalInfo?.trim() || existing[matchIndex]?.additionalInfo,
     updatedAt: Date.now(),
   };
 
@@ -78,9 +70,7 @@ export async function exportPresetAsJsonFile(
   name: string,
   config: MG30FullConfig,
 ): Promise<string> {
-  const safeFileName = (name.trim() || "mg30-preset")
-    .replace(/[^a-z0-9-_]+/gi, "_")
-    .toLowerCase();
+  const safeFileName = (name.trim() || "mg30-preset").replace(/[^a-z0-9-_]+/gi, "_").toLowerCase();
 
   return await invoke<string>("save_preset_file", {
     filename: `${safeFileName}.json`,
@@ -99,9 +89,7 @@ export async function parseImportedPresetFile(file: File): Promise<{
   }
   const issues = getMG30ValidationIssues(parsed);
   if (issues.length > 0) {
-    throw new Error(
-      `Preset has validation issues: ${issues.slice(0, 2).join(", ")}`,
-    );
+    throw new Error(`Preset has validation issues: ${issues.slice(0, 2).join(", ")}`);
   }
   const rawName =
     typeof (parsed as Record<string, unknown>).presetName === "string"

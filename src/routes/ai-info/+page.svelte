@@ -1,33 +1,34 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import { goto } from '$app/navigation'
-  import MG30PageLayout from '$lib/components/MG30PageLayout.svelte'
-  import { loadAdditionalInfo, loadGeneratedJsonOutput } from '$lib/ai/storage'
-  import { renderMarkdown } from '$lib/ai/renderMarkdown'
+  import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import MG30PageLayout from "$lib/components/MG30PageLayout.svelte";
+  import { loadAdditionalInfo, loadGeneratedJsonOutput } from "$lib/ai/storage";
+  import { renderMarkdown } from "$lib/ai/renderMarkdown";
 
-  let additionalInfo = $state('')
-  let renderedAdditionalInfo = $state('')
-  let generatedJsonOutput = $state('')
-  let isJsonOutputOpen = $state(false)
-  let copyStatus = $state('')
+  let additionalInfo = $state("");
+  let renderedAdditionalInfo = $state("");
+  let generatedJsonOutput = $state("");
+  let isJsonOutputOpen = $state(false);
+  let copyStatus = $state("");
 
   onMount(() => {
-    additionalInfo = loadAdditionalInfo()
-    renderedAdditionalInfo = renderMarkdown(additionalInfo || 'No additionalInfo found.')
-    generatedJsonOutput = loadGeneratedJsonOutput()
-  })
+    additionalInfo = loadAdditionalInfo();
+    renderedAdditionalInfo = renderMarkdown(additionalInfo || "No additionalInfo found.");
+    generatedJsonOutput = loadGeneratedJsonOutput();
+  });
 
   async function copyJsonOutput() {
-    const content = generatedJsonOutput.trim()
+    const content = generatedJsonOutput.trim();
     if (!content) {
-      copyStatus = 'No JSON to copy'
-      return
+      copyStatus = "No JSON to copy";
+      return;
     }
     try {
-      await navigator.clipboard.writeText(content)
-      copyStatus = 'Copied'
+      await navigator.clipboard.writeText(content);
+      copyStatus = "Copied";
     } catch {
-      copyStatus = 'Copy failed'
+      copyStatus = "Copy failed";
     }
   }
 </script>
@@ -42,6 +43,8 @@
         </div>
         {#if additionalInfo.trim()}
           <article class="markdown-text" aria-label="AI additional information">
+            <!-- The markdown is rendered through DOMPurify in renderMarkdown(). -->
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
             {@html renderedAdditionalInfo}
           </article>
         {:else}
@@ -61,7 +64,12 @@
           onclick={() => (isJsonOutputOpen = !isJsonOutputOpen)}
         >
           <span class="json-title">JSON OUTPUT</span>
-          <svg class="json-chevron" class:is-open={isJsonOutputOpen} viewBox="0 0 9 6" aria-hidden="true">
+          <svg
+            class="json-chevron"
+            class:is-open={isJsonOutputOpen}
+            viewBox="0 0 9 6"
+            aria-hidden="true"
+          >
             <path
               d="M1 1l3.5 3.5L8 1"
               fill="none"
@@ -78,9 +86,9 @@
               <button type="button" class="btn btn--small" onclick={copyJsonOutput}>
                 COPY JSON
               </button>
-              <span class="copy-status">{copyStatus || '\u00A0'}</span>
+              <span class="copy-status">{copyStatus || "\u00A0"}</span>
             </div>
-            <pre class="json-text">{generatedJsonOutput || 'No JSON output found.'}</pre>
+            <pre class="json-text">{generatedJsonOutput || "No JSON output found."}</pre>
           </div>
         {/if}
       </section>
@@ -89,10 +97,10 @@
 
   {#snippet footer()}
     <div class="actions">
-      <button type="button" class="btn nav-btn" onclick={() => goto('/ai-loader')}>
+      <button type="button" class="btn nav-btn" onclick={() => goto(resolve("/ai-loader"))}>
         BACK TO AI LOADER
       </button>
-      <button type="button" class="btn btn--primary nav-btn" onclick={() => goto('/')}>
+      <button type="button" class="btn btn--primary nav-btn" onclick={() => goto(resolve("/"))}>
         GO TO JSON LOADER
       </button>
     </div>
@@ -192,7 +200,7 @@
     text-transform: none;
   }
   :global(.markdown-text h3::before) {
-    content: '';
+    content: "";
     display: inline-block;
     width: 10px;
     height: 1px;

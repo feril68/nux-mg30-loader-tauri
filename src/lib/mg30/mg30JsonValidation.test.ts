@@ -25,16 +25,12 @@ describe("MG-30 JSON validation", () => {
 
     expect(issues).toContain("chainOrder must contain only strings");
     expect(issues).toContain("amp.name must be a string");
-    expect(issues).toContain(
-      "amp.parameter must be an object with numeric values",
-    );
+    expect(issues).toContain("amp.parameter must be an object with numeric values");
   });
 
   it("rejects non-object roots and missing required keys", () => {
     expect(isMG30FullConfigLike([])).toBe(false);
-    expect(getMG30ValidationIssues({ amp: {} })[0]).toContain(
-      "missing top-level keys:",
-    );
+    expect(getMG30ValidationIssues({ amp: {} })[0]).toContain("missing top-level keys:");
   });
 
   it("limits the number of validation issues shown", () => {

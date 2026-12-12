@@ -1,8 +1,5 @@
 import { loadGeneratedJsonOutput } from "$lib/ai/storage";
-import {
-  type SavedPreset,
-  loadSavedPresets,
-} from "$lib/mg30/presetLibrary";
+import { type SavedPreset, loadSavedPresets } from "$lib/mg30/presetLibrary";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
 
 export interface BaseConfigSelection {
@@ -12,10 +9,7 @@ export interface BaseConfigSelection {
   basePresetLabel: string;
 }
 
-export function resolveInitialBaseConfig(
-  currentJson: string,
-  force = false,
-): BaseConfigSelection {
+export function resolveInitialBaseConfig(currentJson: string, force = false): BaseConfigSelection {
   const savedPresets = loadSavedPresets();
 
   if (!force && currentJson.trim()) {
@@ -86,9 +80,7 @@ export function resolveBasePresetById(
     return { baseConfigJson: currentJson, basePresetLabel: currentLabel };
   }
 
-  const found = savedPresets.find(
-    (preset) => preset.id === selectedBasePresetId,
-  );
+  const found = savedPresets.find((preset) => preset.id === selectedBasePresetId);
   if (!found) {
     return { baseConfigJson: currentJson, basePresetLabel: currentLabel };
   }

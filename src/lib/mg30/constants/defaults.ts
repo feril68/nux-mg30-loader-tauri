@@ -4,17 +4,7 @@ export const DEFAULT_PRESET_NAME = "starlift-clean";
 
 export const DEFAULT_MG30_CONFIG: MG30FullConfig = {
   reorderMode: "fast",
-  chainOrder: [
-    "noiseGate",
-    "compressor",
-    "efx",
-    "amp",
-    "ir",
-    "eq",
-    "mod",
-    "delay",
-    "reverb",
-  ],
+  chainOrder: ["noiseGate", "compressor", "efx", "amp", "ir", "eq", "mod", "delay", "reverb"],
   wah: {},
   compressor: {
     isSwap: false,

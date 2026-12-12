@@ -21,9 +21,7 @@ export class MG30Engine {
     try {
       // Check if MG-30 is still present in OS MIDI outputs
       const ports = await api.midi.list();
-      const stillPresent = ports.outputs.some((name) =>
-        name.toLowerCase().includes("mg-30"),
-      );
+      const stillPresent = ports.outputs.some((name) => name.toLowerCase().includes("mg-30"));
 
       if (!stillPresent) {
         if (this.nativeConnected) {

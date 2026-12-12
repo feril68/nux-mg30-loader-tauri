@@ -1,10 +1,6 @@
 import { KNOB_SCALE, MODEL_BASE_DICT } from "$lib/mg30/constants";
 import { getModelSourceBlock } from "$lib/mg30/swap";
-import type {
-  EffectBlock,
-  MG30BlockConfig,
-  MG30FullConfig,
-} from "$lib/mg30/types/mg30";
+import type { EffectBlock, MG30BlockConfig, MG30FullConfig } from "$lib/mg30/types/mg30";
 
 export interface KnobRange {
   min: number;
@@ -23,18 +19,12 @@ export interface ActiveBlockParams {
   params: BlockParamEntry[];
 }
 
-export function getBlockModelName(
-  block: EffectBlock,
-  cfg?: MG30BlockConfig,
-): string {
+export function getBlockModelName(block: EffectBlock, cfg?: MG30BlockConfig): string {
   if (!cfg) return "";
   return block === "ir" ? cfg.cabinetName || "" : cfg.name || "";
 }
 
-export function getAvailableModelsForBlock(
-  block: EffectBlock,
-  cfg?: MG30BlockConfig,
-): string[] {
+export function getAvailableModelsForBlock(block: EffectBlock, cfg?: MG30BlockConfig): string[] {
   if (block === "ir") {
     return Object.keys(MODEL_BASE_DICT.ir.irCabinet);
   }
@@ -46,9 +36,7 @@ export function getAvailableModelsForBlock(
 export function irCabinetHasMic(cabinetName?: string): boolean {
   if (!cabinetName) return false;
   return Boolean(
-    (MODEL_BASE_DICT.ir.irCabinet as Record<string, { hasMic?: boolean }>)[
-      cabinetName
-    ]?.hasMic,
+    (MODEL_BASE_DICT.ir.irCabinet as Record<string, { hasMic?: boolean }>)[cabinetName]?.hasMic,
   );
 }
 
@@ -104,9 +92,7 @@ export function getActiveParamsForConfigBlock(
       params: paramKeys.map((key) => {
         const range = parseKnobScale(key);
         const value =
-          typeof currentParams[key] === "number"
-            ? currentParams[key]
-            : getDefaultKnobValue(key);
+          typeof currentParams[key] === "number" ? currentParams[key] : getDefaultKnobValue(key);
         return { key, value, ...range };
       }),
     };
@@ -117,9 +103,7 @@ export function getActiveParamsForConfigBlock(
   if (!modelKey) return { modelKey: "", sourceBlock, params: [] };
 
   const modelDict = MODEL_BASE_DICT[sourceBlock] as Record<string, string[]>;
-  const paramKeys = (modelDict?.[modelKey] ?? []).filter(
-    (p) => p !== "unknown",
-  );
+  const paramKeys = (modelDict?.[modelKey] ?? []).filter((p) => p !== "unknown");
   const currentParams = cfg.parameter ?? {};
 
   return {
@@ -128,9 +112,7 @@ export function getActiveParamsForConfigBlock(
     params: paramKeys.map((key) => {
       const range = parseKnobScale(key);
       const value =
-        typeof currentParams[key] === "number"
-          ? currentParams[key]
-          : getDefaultKnobValue(key);
+        typeof currentParams[key] === "number" ? currentParams[key] : getDefaultKnobValue(key);
       return { key, value, ...range };
     }),
   };

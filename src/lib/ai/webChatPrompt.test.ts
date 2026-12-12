@@ -45,7 +45,10 @@ describe("AI web chat prompt workflow", () => {
       },
     });
 
-    expect(result).toBe("⛔ Enter Song and Instrument before copying prompt");
+    expect(result).toEqual({
+      kind: "warning",
+      text: "Enter a song and instrument before copying the prompt",
+    });
     expect(promptBuilders.create).not.toHaveBeenCalled();
     expect(writeText).not.toHaveBeenCalled();
   });
@@ -66,9 +69,10 @@ describe("AI web chat prompt workflow", () => {
       },
     });
 
-    expect(result).toBe(
-      "⛔ Provide a valid base JSON and refinement request first",
-    );
+    expect(result).toEqual({
+      kind: "warning",
+      text: "Provide a valid base JSON and refinement request first",
+    });
     expect(promptBuilders.refine).not.toHaveBeenCalled();
     expect(writeText).not.toHaveBeenCalled();
   });
@@ -89,14 +93,10 @@ describe("AI web chat prompt workflow", () => {
       },
     });
 
-    expect(promptBuilders.create).toHaveBeenCalledWith(
-      "Song",
-      "Artist",
-      "Guitar",
-      "Notes",
-    );
+    expect(promptBuilders.create).toHaveBeenCalledWith("Song", "Artist", "Guitar", "Notes");
     expect(writeText).toHaveBeenNthCalledWith(1, "create prompt");
-    expect(createResult).toContain("Prompt copied!");
+    expect(createResult.kind).toBe("success");
+    expect(createResult.text).toContain("Prompt copied");
 
     const refineResult = await copyAiWebChatPrompt({
       mode: "refine",
@@ -113,12 +113,10 @@ describe("AI web chat prompt workflow", () => {
       },
     });
 
-    expect(promptBuilders.refine).toHaveBeenCalledWith(
-      DEFAULT_MG30_CONFIG,
-      "Add more clarity",
-    );
+    expect(promptBuilders.refine).toHaveBeenCalledWith(DEFAULT_MG30_CONFIG, "Add more clarity");
     expect(writeText).toHaveBeenNthCalledWith(2, "refine prompt");
-    expect(refineResult).toContain("Refine prompt copied!");
+    expect(refineResult.kind).toBe("success");
+    expect(refineResult.text).toContain("Refine prompt copied");
   });
 
   it("surfaces clipboard failures", async () => {

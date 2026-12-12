@@ -1,28 +1,40 @@
 <script lang="ts">
   interface Props {
-    songName: string
-    artistName: string
-    instrumentName: string
-    additionalInfo: string
+    songName: string;
+    artistName: string;
+    instrumentName: string;
+    additionalInfo: string;
   }
 
   let {
     songName = $bindable(),
     artistName = $bindable(),
     instrumentName = $bindable(),
-    additionalInfo = $bindable()
-  }: Props = $props()
+    additionalInfo = $bindable(),
+  }: Props = $props();
 </script>
 
 <div class="tone-form">
   <div class="field">
     <label for="song">Song Name *</label>
-    <input id="song" class="ctl" bind:value={songName} type="text" placeholder="e.g. Enter Sandman" />
+    <input
+      id="song"
+      class="ctl"
+      bind:value={songName}
+      type="text"
+      placeholder="e.g. Enter Sandman"
+    />
   </div>
 
   <div class="field">
     <label for="artist">Artist Name</label>
-    <input id="artist" class="ctl" bind:value={artistName} type="text" placeholder="e.g. Metallica" />
+    <input
+      id="artist"
+      class="ctl"
+      bind:value={artistName}
+      type="text"
+      placeholder="e.g. Metallica"
+    />
   </div>
 
   <div class="field field--wide">
@@ -44,8 +56,7 @@
       bind:value={additionalInfo}
       rows="4"
       spellcheck="false"
-      placeholder="Describe tone preference, pickup position, amp character, etc."
-    ></textarea>
+      placeholder="Describe tone preference, pickup position, amp character, etc."></textarea>
   </div>
 </div>
 

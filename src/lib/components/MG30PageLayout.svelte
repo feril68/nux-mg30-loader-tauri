@@ -1,74 +1,62 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte'
-  import { goto } from '$app/navigation'
-  import { page } from '$app/state'
-  import { MG30_MESSAGES } from '$lib/mg30/constants'
-  import { mg30Store } from '$lib/mg30/mg30State.svelte'
+  import { onMount, type Snippet } from "svelte";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import { MG30_MESSAGES } from "$lib/mg30/constants";
+  import { activityDismissDelay } from "$lib/mg30/activity";
+  import { mg30Store } from "$lib/mg30/mg30State.svelte";
 
   interface Props {
-    title: string
-    content: Snippet
-    footer?: Snippet
+    title: string;
+    content: Snippet;
+    footer?: Snippet;
   }
 
-  let { title, content, footer }: Props = $props()
+  let { title, content, footer }: Props = $props();
 
-  // The daemon prefixes status strings with emoji; the lamps carry that
-  // meaning here, so text is shown without them.
-  const stripStatusMarks = (value: string) => value.replace(/^[^\p{L}\p{N}]+/u, '')
+  let isLoading = $derived(mg30Store.appState === "loading");
 
-  const passiveStatuses = new Set(
-    [MG30_MESSAGES.connected, MG30_MESSAGES.disconnected, MG30_MESSAGES.searching].map(
-      stripStatusMarks
-    )
-  )
+  // The full-screen overlay is only for the very first device search. Once that
+  // resolves the shell stays mounted, offline or not.
+  let showBootOverlay = $derived(mg30Store.appState === "booting");
 
-  let cleanStatus = $derived(stripStatusMarks(mg30Store.status))
-
-  // The header badge owns the connection state; everything else is shown in
-  // the activity strip below, in full, so no instruction gets truncated away.
+  // The header badge owns connection state; the activity strip below owns
+  // messages, so nothing has to be squeezed into one truncated line.
   let connectionLabel = $derived(
-    stripStatusMarks(
-      mg30Store.isConnected ? MG30_MESSAGES.connected : MG30_MESSAGES.disconnected
-    )
-  )
+    mg30Store.connection === "connected"
+      ? MG30_MESSAGES.connected
+      : mg30Store.connection === "searching"
+        ? MG30_MESSAGES.searching
+        : MG30_MESSAGES.disconnected,
+  );
 
-  let noticeText = $derived(passiveStatuses.has(cleanStatus) ? '' : cleanStatus)
-  let isLoading = $derived(mg30Store.appState === 'loading')
-  // While a device operation runs, always show progress, even if the current
-  // status string still describes the connection.
-  let visibleNoticeText = $derived(
-    noticeText || (isLoading ? 'Working on the MG-30…' : '')
-  )
-  let noticeTone = $derived.by(() => {
-    const raw = mg30Store.status
-    if (/[❌⛔]/u.test(raw)) return 'error'
-    if (/⚠/u.test(raw)) return 'warning'
-    if (/[✅✨]/u.test(raw)) return 'success'
-    return 'info'
-  })
-  let dismissedStatus = $state('')
-  let isNoticeVisible = $derived(
-    visibleNoticeText !== '' && dismissedStatus !== mg30Store.status
-  )
+  let activity = $derived(mg30Store.activity);
 
-  // The full-screen overlay is only for the very first device search. Once we
-  // know whether a pedal is attached, the app shell stays mounted: editing,
-  // presets and file import/export all work offline, and a disconnected badge
-  // plus banner explains that device actions are unavailable.
-  let hasBootResolved = $state(false)
-  let showBootOverlay = $derived(
-    !hasBootResolved && mg30Store.appState === 'initializing'
-  )
+  // A running device operation always shows progress, even before it has
+  // raised a message of its own.
+  let notice = $derived(
+    activity ?? (isLoading ? { kind: "info" as const, text: MG30_MESSAGES.working, at: 0 } : null),
+  );
 
   onMount(() => {
-    void mg30Store
-      .init()
-      .catch(() => undefined)
-      .finally(() => {
-        hasBootResolved = true
-      })
-  })
+    void mg30Store.init().catch(() => undefined);
+  });
+
+  // Transient messages retire themselves; problems wait for the user.
+  $effect(() => {
+    const current = activity;
+    if (!current) return;
+    const delay = activityDismissDelay(current.kind, isLoading);
+    if (delay === null) return;
+
+    const timer = setTimeout(() => {
+      if (mg30Store.activity?.at === current.at) {
+        mg30Store.dismissActivity();
+      }
+    }, delay);
+    return () => clearTimeout(timer);
+  });
 </script>
 
 <div class="app-wrapper">
@@ -77,11 +65,9 @@
       <div class="boot">
         <div class="boot-mark" aria-hidden="true"><span>MG</span><span>30</span></div>
         <p class="boot-title">NUX MG-30</p>
-        <p class="boot-status">{cleanStatus}</p>
+        <p class="boot-status">{connectionLabel}</p>
         <div class="boot-track" aria-hidden="true"><span></span></div>
-        {#if mg30Store.appState === 'initializing'}
-          <p class="boot-hint">Connect the pedal over USB and switch it on.</p>
-        {/if}
+        <p class="boot-hint">Connect the pedal over USB and switch it on.</p>
       </div>
     </div>
   {:else}
@@ -102,65 +88,61 @@
             <button
               type="button"
               class="nav-link"
-              class:active={page.url.pathname === '/'}
-              onclick={() => goto('/')}
+              class:active={page.url.pathname === "/"}
+              onclick={() => goto(resolve("/"))}
             >
               JSON Loader
             </button>
             <button
               type="button"
               class="nav-link"
-              class:active={page.url.pathname === '/ai-loader'}
-              onclick={() => goto('/ai-loader')}
+              class:active={page.url.pathname === "/ai-loader"}
+              onclick={() => goto(resolve("/ai-loader"))}
             >
               AI Loader
             </button>
           </nav>
-          <div
-            class="status-badge"
-            class:connected={mg30Store.isConnected}
-            title={cleanStatus}
-          >
+          <div class="status-badge" class:connected={mg30Store.isConnected} title={connectionLabel}>
             <span class="led" class:led--on={mg30Store.isConnected} aria-hidden="true"></span>
             <span class="status-text">{connectionLabel}</span>
           </div>
         </div>
       </header>
       <div class="content-body">
-        {#if !mg30Store.isConnected}
+        {#if mg30Store.connection === "disconnected"}
           <div class="device-banner" role="status">
             <span class="led led--amber" aria-hidden="true"></span>
             <span class="device-banner-text">
               <strong>MG-30 not connected.</strong>
-              Plug the pedal in over USB — it is picked up automatically. You can keep editing,
-              saving, importing and exporting patches meanwhile.
+              Plug the pedal in over USB — it is picked up automatically. You can keep editing, saving,
+              importing and exporting patches meanwhile.
             </span>
           </div>
         {/if}
-        {#if isNoticeVisible}
+        {#if notice}
           <div
             class="status-notice"
-            class:status-notice--success={noticeTone === 'success'}
-            class:status-notice--warning={noticeTone === 'warning'}
-            class:status-notice--error={noticeTone === 'error'}
+            class:status-notice--success={notice.kind === "success"}
+            class:status-notice--warning={notice.kind === "warning"}
+            class:status-notice--error={notice.kind === "error"}
             role="status"
             aria-live="polite"
           >
             <span
               class="led status-notice-led"
-              class:led--on={noticeTone === 'success'}
-              class:led--amber={noticeTone === 'warning' || noticeTone === 'info'}
-              class:led--danger={noticeTone === 'error'}
+              class:led--on={notice.kind === "success"}
+              class:led--amber={notice.kind === "warning" || notice.kind === "info"}
+              class:led--danger={notice.kind === "error"}
               aria-hidden="true"
             ></span>
-            <span class="status-notice-text">{visibleNoticeText}</span>
+            <span class="status-notice-text">{notice.text}</span>
             {#if !isLoading}
               <button
                 type="button"
                 class="status-notice-close"
                 aria-label="Dismiss message"
                 title="Dismiss"
-                onclick={() => (dismissedStatus = mg30Store.status)}
+                onclick={() => mg30Store.dismissActivity()}
               >
                 ✕
               </button>
@@ -198,9 +180,7 @@
     flex: 1;
     display: grid;
     place-items: center;
-    background:
-      radial-gradient(700px 400px at 50% 40%, #131718, transparent 70%),
-      var(--void);
+    background: radial-gradient(700px 400px at 50% 40%, #131718, transparent 70%), var(--void);
   }
   .boot {
     width: min(320px, 80vw);
@@ -406,7 +386,7 @@
       0 1px 2px rgb(0 0 0 / 50%);
   }
   .nav-link.active::after {
-    content: '';
+    content: "";
     position: absolute;
     left: 10px;
     right: 10px;

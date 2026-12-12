@@ -1,15 +1,15 @@
 <script lang="ts">
-  import type { AIProvider } from '$lib/ai/storage'
+  import type { AIProvider } from "$lib/ai/storage";
 
   interface Props {
-    isOpen: boolean
-    provider: AIProvider
-    geminiApiKey: string
-    geminiModel: string
-    ollamaModel: string
-    savedMessage: string
-    onToggle: () => void
-    onSave: () => void
+    isOpen: boolean;
+    provider: AIProvider;
+    geminiApiKey: string;
+    geminiModel: string;
+    ollamaModel: string;
+    savedMessage: string;
+    onToggle: () => void;
+    onSave: () => void;
   }
 
   let {
@@ -20,16 +20,18 @@
     ollamaModel = $bindable(),
     savedMessage,
     onToggle,
-    onSave
-  }: Props = $props()
+    onSave,
+  }: Props = $props();
 
-  let isGeminiSelected = $derived(provider === 'gemini')
+  let isGeminiSelected = $derived(provider === "gemini");
 </script>
 
 <section class="settings-section" class:is-open={isOpen}>
   <button type="button" class="settings-header" aria-expanded={isOpen} onclick={onToggle}>
     <span class="settings-title">AI SETTINGS</span>
-    <span class="settings-summary num">{isGeminiSelected ? geminiModel || 'gemini' : ollamaModel || 'ollama'}</span>
+    <span class="settings-summary num">
+      {isGeminiSelected ? geminiModel || "gemini" : ollamaModel || "ollama"}
+    </span>
     <svg class="settings-chevron" class:is-open={isOpen} viewBox="0 0 9 6" aria-hidden="true">
       <path
         d="M1 1l3.5 3.5L8 1"
@@ -90,7 +92,7 @@
 
       <div class="settings-actions">
         <button type="button" class="btn btn--small" onclick={onSave}>SAVE SETTINGS</button>
-        <span class="saved-note">{savedMessage || '\u00A0'}</span>
+        <span class="saved-note">{savedMessage || "\u00A0"}</span>
       </div>
     </div>
   {/if}

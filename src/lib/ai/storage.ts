@@ -12,9 +12,7 @@ const ADDITIONAL_INFO_STORAGE_KEY = "mg30_ai_additional_info";
 const GENERATED_JSON_STORAGE_KEY = "mg30_ai_generated_json";
 
 function canUseStorage(): boolean {
-  return (
-    typeof window !== "undefined" && typeof window.localStorage !== "undefined"
-  );
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
 export function getDefaultAISettings(): AISettings {
@@ -36,9 +34,7 @@ export function loadAISettings(): AISettings {
     return {
       provider: parsed.provider === "ollama" ? "ollama" : "gemini",
       geminiApiKey:
-        typeof parsed.geminiApiKey === "string"
-          ? parsed.geminiApiKey
-          : defaults.geminiApiKey,
+        typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : defaults.geminiApiKey,
       geminiModel:
         typeof parsed.geminiModel === "string" && parsed.geminiModel.trim()
           ? parsed.geminiModel
@@ -57,16 +53,11 @@ export function saveAISettings(settings: AISettings): AISettings {
   const normalized: AISettings = {
     provider: settings.provider === "ollama" ? "ollama" : "gemini",
     geminiApiKey: settings.geminiApiKey.trim(),
-    geminiModel:
-      settings.geminiModel.trim() || getDefaultAISettings().geminiModel,
-    ollamaModel:
-      settings.ollamaModel.trim() || getDefaultAISettings().ollamaModel,
+    geminiModel: settings.geminiModel.trim() || getDefaultAISettings().geminiModel,
+    ollamaModel: settings.ollamaModel.trim() || getDefaultAISettings().ollamaModel,
   };
   if (canUseStorage()) {
-    window.localStorage.setItem(
-      AI_SETTINGS_STORAGE_KEY,
-      JSON.stringify(normalized),
-    );
+    window.localStorage.setItem(AI_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
   }
   return normalized;
 }

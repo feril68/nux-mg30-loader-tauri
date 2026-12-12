@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  applyConfiguredChainOrder,
-  type ChainOrderTransport,
-} from "$lib/mg30/chainOrderSender";
+import { applyConfiguredChainOrder, type ChainOrderTransport } from "$lib/mg30/chainOrderSender";
 import { DEFAULT_MG30_CHAIN } from "$lib/mg30/configMutations";
 import { MIDI_TIMING } from "$lib/mg30/core/sysex";
 import type { EffectBlock, MG30FullConfig } from "$lib/mg30/types/mg30";
@@ -36,15 +33,10 @@ describe("MIDI chain-order sender", () => {
 
     await applyConfiguredChainOrder(config, isKnownBlock, transport);
 
-    expect(transport.wait).toHaveBeenNthCalledWith(
-      1,
-      MIDI_TIMING.chainApplyDelayMs,
-    );
+    expect(transport.wait).toHaveBeenNthCalledWith(1, MIDI_TIMING.chainApplyDelayMs);
     expect(transport.sendSysEx).toHaveBeenCalledTimes(3);
     expect(transport.wait).toHaveBeenCalledTimes(4);
-    expect(transport.wait).toHaveBeenLastCalledWith(
-      MIDI_TIMING.chainVariantDelayMs,
-    );
+    expect(transport.wait).toHaveBeenLastCalledWith(MIDI_TIMING.chainVariantDelayMs);
   });
 
   it("repeats stable order passes and finishes with a final lock", async () => {
@@ -55,12 +47,8 @@ describe("MIDI chain-order sender", () => {
     );
 
     expect(transport.sendSysEx).toHaveBeenCalledTimes(12);
-    expect(transport.wait).toHaveBeenCalledWith(
-      MIDI_TIMING.chainPassPauseMs,
-    );
-    expect(transport.wait).toHaveBeenLastCalledWith(
-      MIDI_TIMING.chainFinalVariantDelayMs,
-    );
+    expect(transport.wait).toHaveBeenCalledWith(MIDI_TIMING.chainPassPauseMs);
+    expect(transport.wait).toHaveBeenLastCalledWith(MIDI_TIMING.chainFinalVariantDelayMs);
   });
 
   it("stops after losing connection before sending chain variants", async () => {

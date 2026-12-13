@@ -373,6 +373,18 @@ export class JsonLoaderController {
     presetLibrary.selectPreset(presetId);
   }
 
+  /**
+   * Opens a block editor (or closes it with `null`). Opening also moves the
+   * pedal's display to that block, so the hardware screen shows what is being
+   * edited while live CC is on.
+   */
+  selectBlock(block: EffectBlock | null) {
+    this.selectedBlock = block;
+    if (block) {
+      mg30Store.focusBlockOnDevice(block);
+    }
+  }
+
   private prepareSelection() {
     const selection = presetLibrary.selection;
     if (!selection) return null;

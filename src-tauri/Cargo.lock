@@ -2144,7 +2144,7 @@ dependencies = [
 
 [[package]]
 name = "mg30-controller-tauri"
-version = "1.0.1"
+version = "1.0.0"
 dependencies = [
  "keyring",
  "midir",

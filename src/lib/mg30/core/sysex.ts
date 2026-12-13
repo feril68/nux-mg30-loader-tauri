@@ -22,6 +22,10 @@ export const MIDI_TIMING = {
   chainVariantDelayMs: 90,
   chainPassPauseMs: 250,
   chainFinalVariantDelayMs: 120,
+  /** The pedal ignores messages sent less than ~40 ms apart. */
+  screenFocusMinGapMs: 50,
+  /** A repeat of the same block within this window is ignored as a bounce. */
+  screenFocusRepeatWindowMs: 1000,
 } as const;
 
 export const MOVABLE_CHAIN_BLOCKS: EffectBlock[] = [

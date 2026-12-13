@@ -180,4 +180,102 @@ describe("MG30Controller", () => {
     const model = resolveModelSelection("noiseGate", "noiseGate", "noiseGate");
     expect(midi.send).toHaveBeenCalledWith([0xb0, model?.cc, model?.value]);
   });
+
+  describe("screen focus", () => {
+    const focusSends = () =>
+      midi.send.mock.calls.filter((call) => call[0]?.[1] === 78).map((call) => call[0]);
+
+    it("moves the pedal's display to the edited block without switching it", async () => {
+      const controller = new MG30Controller();
+      await controller.init(() => undefined);
+
+      controller.focusBlock("noiseGate");
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(focusSends()).toEqual([[0xb0, 78, 5]]);
+      // Only CC 78 was sent: the model switch CC must not fire.
+      expect(midi.send).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not repeat the same block within the bounce window", async () => {
+      const controller = new MG30Controller();
+      await controller.init(() => undefined);
+
+      controller.focusBlock("amp");
+      await vi.advanceTimersByTimeAsync(0);
+      controller.focusBlock("amp");
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(focusSends()).toEqual([[0xb0, 78, 3]]);
+    });
+
+    it("focuses the same block again once the window has passed", async () => {
+      const controller = new MG30Controller();
+      await controller.init(() => undefined);
+
+      controller.focusBlock("amp");
+      await vi.advanceTimersByTimeAsync(0);
+      // The user paged the pedal away and reopened the block.
+      await vi.advanceTimersByTimeAsync(1200);
+      controller.focusBlock("amp");
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(focusSends()).toEqual([
+        [0xb0, 78, 3],
+        [0xb0, 78, 3],
+      ]);
+    });
+
+    it("coalesces a burst of selections into the last block", async () => {
+      const controller = new MG30Controller();
+      await controller.init(() => undefined);
+
+      controller.focusBlock("noiseGate");
+      controller.focusBlock("efx");
+      controller.focusBlock("reverb");
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(focusSends()).toEqual([[0xb0, 78, 8]]);
+    });
+
+    it("waits out the gap the pedal needs between messages", async () => {
+      const controller = new MG30Controller();
+      await controller.init(() => undefined);
+
+      controller.focusBlock("amp");
+      await vi.advanceTimersByTimeAsync(0);
+      controller.focusBlock("efx");
+
+      await vi.advanceTimersByTimeAsync(40);
+      expect(focusSends()).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(20);
+      expect(focusSends()).toEqual([
+        [0xb0, 78, 3],
+        [0xb0, 78, 2],
+      ]);
+    });
+
+    it("sends nothing when the pedal is not connected", async () => {
+      const controller = new MG30Controller();
+
+      controller.focusBlock("delay");
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(focusSends()).toHaveLength(0);
+    });
+
+    it("forgets the last block after a reset so it can be re-sent", async () => {
+      const controller = new MG30Controller();
+      await controller.init(() => undefined);
+
+      controller.focusBlock("amp");
+      await vi.advanceTimersByTimeAsync(0);
+      controller.resetBlockFocus();
+      controller.focusBlock("amp");
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(focusSends()).toHaveLength(2);
+    });
+  });
 });

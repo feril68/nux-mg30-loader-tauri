@@ -148,6 +148,11 @@ page.
    `MG-30` (case-insensitive) and connects when it finds one.
 4. Select a saved preset and choose **PREVIEW** to inspect it without changing
    the device, or choose **LOAD PRESET** to load it and enable live CC.
+5. With live CC on, opening a block in the editor also moves the pedal's display
+   to that block (control change 78), so the hardware screen shows the parameter
+   being changed instead of whatever screen it was left on. It only changes the
+   display: no model, knob or sound is touched. Below ~50 ms the pedal drops
+   messages, so rapid block switching is coalesced into the last selection.
 
 The application sends MIDI control-change and SysEx messages. Browser tests
 mock these messages; a final device smoke test is still needed to verify the

@@ -614,3 +614,40 @@ test("surfaces an available update on launch", async ({ page }) => {
 
   await expect(page.getByTestId("activity-notice")).toContainText("Version 9.9.9 is available");
 });
+
+test("moves the pedal screen to the block being edited while live CC is on", async ({ page }) => {
+  const focusSlots = async () => {
+    const calls = await getTauriCalls(page);
+    return calls
+      .filter((call) => call.command === "midi_send")
+      .map((call) => (call.args as { data?: number[] } | undefined)?.data)
+      .filter((data): data is number[] => Array.isArray(data) && data[1] === 78)
+      .map((data) => data[2]);
+  };
+
+  await page.goto("/");
+  await expect(page.getByTestId("device-status")).toContainText("MG-30 Connected");
+
+  // Live CC is off before a patch is loaded, so focusing a block must leave the
+  // pedal alone: its screen and the editor are not in sync yet.
+  await page.locator('[data-chain-block="noiseGate"]').click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await focusSlots()).toEqual([]);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await page.getByRole("contentinfo").getByRole("button", { name: "LOAD TO DEVICE" }).click();
+  await expect(page.getByTestId("live-state")).toContainText("LIVE CC ENABLED", {
+    timeout: 20_000,
+  });
+
+  // GATE is CC slot 5, AMP is 3: the drawer must move the pedal's display.
+  await page.locator('[data-chain-block="noiseGate"]').click();
+  await expect.poll(focusSlots).toEqual([5]);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await page.locator('[data-chain-block="amp"]').click();
+  await expect.poll(focusSlots).toEqual([5, 3]);
+});

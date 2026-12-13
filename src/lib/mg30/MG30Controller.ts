@@ -5,7 +5,7 @@ import {
   SWAP_ACTIVATION_BY_BLOCK,
   buildSwapSyncSysEx,
 } from "./core/sysex";
-import { CC_MAPPING_DICT, MODEL_BASE_DICT } from "./constants";
+import { CC_MAPPING_DICT, MODEL_BASE_DICT, SCREEN_FOCUS_CC } from "./constants";
 import type { EffectBlock, MG30FullConfig } from "./types/mg30";
 import type { SwappableBlock } from "./swap";
 import { resolveModelSelection, resolveParameterChange } from "./midiMapping";
@@ -18,6 +18,9 @@ import { MG30ConfigLoader } from "./configLoader";
 export class MG30Controller {
   private engine = new MG30Engine();
   private midiQueue: Promise<void> = Promise.resolve();
+  private focusTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastFocusedBlock: EffectBlock | null = null;
+  private lastFocusSentAt = 0;
   private readonly chainOrderTransport: ChainOrderTransport = {
     isConnected: () => this.ensureConnected(),
     sendSysEx: (bytes) => this.engine.sendSysEx(bytes),
@@ -151,6 +154,46 @@ export class MG30Controller {
       (key): key is EffectBlock => key in MODEL_BASE_DICT,
       this.chainOrderTransport,
     );
+  }
+
+  /**
+   * Moves the pedal's display to a block's edit screen so the hardware shows the
+   * change being made. The pedal ignores frames sent less than ~40 ms apart, so
+   * a burst of selections is coalesced into the last one instead of being lost.
+   */
+  focusBlock(block: EffectBlock): void {
+    const slot = CC_MAPPING_DICT.select[block];
+    if (slot === undefined) return;
+
+    const now = Date.now();
+    const isBounce =
+      this.lastFocusedBlock === block &&
+      now - this.lastFocusSentAt < MIDI_TIMING.screenFocusRepeatWindowMs;
+    // Reopening a block later must focus again: the user may have paged the
+    // pedal somewhere else in the meantime.
+    if (isBounce) return;
+
+    this.lastFocusedBlock = block;
+
+    const wait = Math.max(0, MIDI_TIMING.screenFocusMinGapMs - (now - this.lastFocusSentAt));
+
+    if (this.focusTimer !== null) clearTimeout(this.focusTimer);
+    this.focusTimer = setTimeout(() => {
+      this.focusTimer = null;
+      if (!this.ensureConnected()) return;
+      this.engine.sendCC(SCREEN_FOCUS_CC, slot);
+      this.lastFocusSentAt = Date.now();
+    }, wait);
+  }
+
+  /** Forgets the last focused block, e.g. after the pedal was reconnected. */
+  resetBlockFocus(): void {
+    if (this.focusTimer !== null) {
+      clearTimeout(this.focusTimer);
+      this.focusTimer = null;
+    }
+    this.lastFocusedBlock = null;
+    this.lastFocusSentAt = 0;
   }
 
   async loadConfig(config: MG30FullConfig): Promise<void> {

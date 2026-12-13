@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
     setBlockModel: vi.fn(),
     setParam: vi.fn(),
     resetAllBlocksToBypass: vi.fn(),
+    focusBlock: vi.fn(),
+    resetBlockFocus: vi.fn(),
   },
   saveGeneratedJsonOutput: vi.fn(),
 }));
@@ -34,6 +36,12 @@ vi.mock("./MG30Controller", () => ({
     resetAllBlocksToBypass(...args: unknown[]) {
       return mocks.controller.resetAllBlocksToBypass(...args);
     }
+    focusBlock(...args: unknown[]) {
+      mocks.controller.focusBlock(...args);
+    }
+    resetBlockFocus() {
+      mocks.controller.resetBlockFocus();
+    }
   },
 }));
 
@@ -56,6 +64,8 @@ describe("MG-30 application state", () => {
     mocks.controller.setBlockModel.mockReset();
     mocks.controller.setParam.mockReset();
     mocks.controller.resetAllBlocksToBypass.mockReset();
+    mocks.controller.focusBlock.mockReset();
+    mocks.controller.resetBlockFocus.mockReset();
     mocks.controller.resetAllBlocksToBypass.mockResolvedValue(undefined);
     mocks.saveGeneratedJsonOutput.mockClear();
   });
@@ -197,5 +207,32 @@ describe("MG-30 application state", () => {
     expect(mg30Store.appState).toBe("ready");
     expect(mg30Store.liveCCEnabled).toBe(false);
     expect(mg30Store.activity?.text).toContain("MIDI unavailable");
+  });
+
+  it("mirrors the edited block on the pedal only while live CC is on", () => {
+    mg30Store.connection = "connected";
+    mg30Store.liveCCEnabled = false;
+
+    mg30Store.focusBlockOnDevice("amp");
+    expect(mocks.controller.focusBlock).not.toHaveBeenCalled();
+
+    mg30Store.liveCCEnabled = true;
+    mg30Store.focusBlockOnDevice("amp");
+    expect(mocks.controller.focusBlock).toHaveBeenCalledWith("amp");
+
+    mg30Store.connection = "disconnected";
+    mocks.controller.focusBlock.mockClear();
+    mg30Store.focusBlockOnDevice("delay");
+    expect(mocks.controller.focusBlock).not.toHaveBeenCalled();
+  });
+
+  it("forgets the focused block when the pedal goes away", async () => {
+    mocks.controller.isConnected = false;
+    mg30Store.connection = "searching";
+
+    await mg30Store.init();
+
+    expect(mg30Store.connection).toBe("disconnected");
+    expect(mocks.controller.resetBlockFocus).toHaveBeenCalled();
   });
 });

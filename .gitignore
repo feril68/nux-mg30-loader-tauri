@@ -33,6 +33,10 @@ pnpm-debug.log*
 .eslintcache
 .cache/
 
+# Local UI screenshot / tooling output
+.shots/
+.dsh-acl-recovery/
+
 # Editor & OS files
 .DS_Store
 Thumbs.db

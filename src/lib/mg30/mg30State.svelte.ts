@@ -111,6 +111,8 @@ class MG30Store {
     this.connection = connected ? "connected" : "disconnected";
     if (!connected) {
       this.liveCCEnabled = false;
+      // A reconnected pedal may be showing a different screen than the editor.
+      this.controller.resetBlockFocus();
     }
   }
 
@@ -141,6 +143,16 @@ class MG30Store {
   async loadConfig(config: MG30FullConfig, name?: string) {
     this.setActivePreset(config, name);
     await this.controller.loadConfig(config);
+  }
+
+  /**
+   * Mirrors the block being edited on the pedal's display. Only meaningful while
+   * live CC is on: with live CC off the pedal is not following the editor, so
+   * moving its screen would show a patch that is not being sent to it.
+   */
+  focusBlockOnDevice(block: EffectBlock) {
+    if (!this.isConnected || !this.liveCCEnabled) return;
+    this.controller.focusBlock(block);
   }
 
   async syncConfigToDevice(config: MG30FullConfig): Promise<boolean> {

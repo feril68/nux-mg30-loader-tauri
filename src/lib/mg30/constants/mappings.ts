@@ -1,3 +1,9 @@
+/**
+ * CC that moves the MG-30's display to a block's edit screen. Its value is the
+ * block's switch CC (see `select`), and it changes neither sound nor model.
+ */
+export const SCREEN_FOCUS_CC = 78;
+
 export const CC_MAPPING_DICT = {
   select: {
     wah: 0,

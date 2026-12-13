@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     setBlockParam: vi.fn(),
     loadPresetToDevice: vi.fn(),
     syncConfigToDevice: vi.fn(),
+    focusBlockOnDevice: vi.fn(),
   },
   loadGeneratedJsonOutput: vi.fn(() => ""),
   saveAdditionalInfo: vi.fn(),
@@ -425,5 +426,20 @@ describe("JSON loader controller", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("mirrors the opened block on the pedal and stays quiet when closing", () => {
+    const controller = new JsonLoaderController();
+
+    controller.selectBlock("noiseGate");
+
+    expect(controller.selectedBlock).toBe("noiseGate");
+    expect(mocks.store.focusBlockOnDevice).toHaveBeenCalledWith("noiseGate");
+
+    mocks.store.focusBlockOnDevice.mockClear();
+    controller.selectBlock(null);
+
+    expect(controller.selectedBlock).toBeNull();
+    expect(mocks.store.focusBlockOnDevice).not.toHaveBeenCalled();
   });
 });

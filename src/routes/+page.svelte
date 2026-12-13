@@ -69,7 +69,7 @@
       chainBlocks={ctrl.chainBlocks}
       parsedConfig={ctrl.warningState.parsedConfig}
       selectedBlock={ctrl.selectedBlock}
-      onSelectBlock={(block) => (ctrl.selectedBlock = block)}
+      onSelectBlock={(block) => ctrl.selectBlock(block)}
       onReorder={(src, dst) => ctrl.blocks.reorderChain(src, dst)}
     />
     {#if ctrl.selectedBlock && ctrl.warningState.parsedConfig}
@@ -78,7 +78,7 @@
         config={ctrl.warningState.parsedConfig}
         isConnected={mg30Store.isConnected}
         isLiveCCEnabled={mg30Store.liveCCEnabled}
-        onClose={() => (ctrl.selectedBlock = null)}
+        onClose={() => ctrl.selectBlock(null)}
         onModelChange={(block, model) => ctrl.blocks.changeBlockModel(block, model)}
         onSwapToggle={(block, nextSwap) => ctrl.blocks.toggleSwap(block, nextSwap)}
         onIrMicChange={(field, value) => ctrl.blocks.changeIrMic(field, value)}

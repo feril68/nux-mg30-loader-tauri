@@ -11,6 +11,7 @@ import {
   saveGeneratedJsonOutput,
 } from "$lib/ai/storage";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
+import { CC_MAPPING_DICT } from "$lib/mg30/constants";
 import { createJsonHistory } from "$lib/mg30/jsonHistory.svelte";
 import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
 import { loadEditorDraft, saveEditorDraft, type EditorDraft } from "$lib/mg30/draftStorage";
@@ -21,10 +22,22 @@ import { BlockEditorController } from "$lib/mg30/editor/blockEditorController.sv
 import { isRecentEcho } from "$lib/mg30/core/echoGuard";
 import { parseIncomingMessage, resolveDeviceChange } from "$lib/mg30/core/incomingCc";
 import { startDeviceListener } from "$lib/mg30/midiInput";
+import {
+  identifyPedalPreset,
+  readEditBufferBlockSlots,
+  savePatchToCurrentPreset,
+} from "$lib/mg30/devicePresets";
+import { resolveModelSelection } from "$lib/mg30/midiMapping";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 
 /** Coalescing window for draft writes while the user types or drags. */
 const DRAFT_WRITE_DELAY_MS = 250;
+
+/** How often live CC checks that the pedal still holds the edited patch. */
+const SYNC_CHECK_INTERVAL_MS = 2500;
+
+/** Block key to its switch CC slot, for comparing against the pedal. */
+const BLOCK_SLOT_ENTRIES = Object.entries(CC_MAPPING_DICT.select) as Array<[EffectBlock, number]>;
 
 /** A burst of pedal edits becomes one undo step once the stream goes quiet. */
 const DEVICE_SNAPSHOT_DELAY_MS = 500;
@@ -63,6 +76,7 @@ export class JsonLoaderController {
   private draftTimer: ReturnType<typeof setTimeout> | null = null;
   private deviceSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
   private stopDeviceListener: (() => void) | null = null;
+  private syncTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     if (this.initial.presetName) {
@@ -111,6 +125,7 @@ export class JsonLoaderController {
     }
 
     await this.listenToDevice();
+    this.startSyncWatchdog();
   }
 
   /** Follows changes made on the pedal itself (see `handleDeviceMessage`). */
@@ -138,8 +153,79 @@ export class JsonLoaderController {
     if (isRecentEcho(event.cc, event.value)) return;
 
     const change = resolveDeviceChange(event.cc, event.value, this.warningState.parsedConfig);
+    if (!change) return;
 
-    if (change) this.applyDeviceChange(change);
+    // A block model that contradicts the editor means the pedal loaded another
+    // preset on its own. Mirroring that would silently replace the patch being
+    // edited, so the live-CC contract is paused and the user decides.
+    if (change.kind === "model" && this.pedalDiverged(change.block, change.modelName)) {
+      this.pauseLiveCCForExternalPreset();
+      return;
+    }
+
+    this.applyDeviceChange(change);
+  }
+
+  private pedalDiverged(block: EffectBlock, pedalModel: string): boolean {
+    const config = this.warningState.parsedConfig;
+    if (!config) return false;
+
+    const editorModel = getBlockModelName(block, config[block]);
+    return editorModel !== pedalModel;
+  }
+
+  /**
+   * Live CC only makes sense while the pedal holds the patch in the editor.
+   * Nothing in the protocol announces "the user footswitched", so the pedal's
+   * block models are re-read on a timer and compared against the document.
+   */
+  async checkPedalSync() {
+    if (!mg30Store.isConnected || !mg30Store.liveCCEnabled) return;
+    if (mg30Store.appState !== "ready") return;
+
+    const config = this.warningState.parsedConfig;
+    if (!config) return;
+
+    let pedalSlots: number[];
+    try {
+      pedalSlots = await readEditBufferBlockSlots();
+    } catch {
+      // A slow or busy pedal is not evidence of a preset change.
+      return;
+    }
+    if (!Array.isArray(pedalSlots) || pedalSlots.length === 0) return;
+
+    for (const [block, slotValue] of BLOCK_SLOT_ENTRIES) {
+      const modelName = getBlockModelName(block, config[block]);
+      if (!modelName) continue;
+
+      const sourceBlock = getModelSourceBlock(block, config[block]);
+      const expected = resolveModelSelection(
+        block,
+        modelName,
+        sourceBlock,
+        config[block]?.bypass === true,
+      );
+      if (!expected) continue;
+
+      if ((pedalSlots[slotValue] ?? 0) !== expected.value) {
+        this.pauseLiveCCForExternalPreset();
+        return;
+      }
+    }
+  }
+
+  private startSyncWatchdog() {
+    if (this.syncTimer) return;
+    this.syncTimer = setInterval(() => void this.checkPedalSync(), SYNC_CHECK_INTERVAL_MS);
+  }
+
+  private pauseLiveCCForExternalPreset() {
+    mg30Store.liveCCEnabled = false;
+    mg30Store.notify(
+      "warning",
+      "The MG-30 loaded a different preset, so live CC was paused. Use LOAD TO DEVICE to take over again.",
+    );
   }
 
   private applyDeviceChange(change: ReturnType<typeof resolveDeviceChange>) {
@@ -579,6 +665,38 @@ export class JsonLoaderController {
     }
   }
 
+  /** Which preset the pedal has open, shown in the save dialog before writing. */
+  async identifyPedalPreset() {
+    if (!mg30Store.isConnected) {
+      throw new Error("Connect the MG-30 to save to it.");
+    }
+    return await identifyPedalPreset();
+  }
+
+  /** Saves the patch into the preset the pedal has open, renaming it too. */
+  async saveToPedal(name: string) {
+    if (!mg30Store.isConnected) {
+      throw new Error("Connect the MG-30 to save to it.");
+    }
+
+    const result = await savePatchToCurrentPreset({
+      name,
+      onProgress: (message) => mg30Store.notify("info", message),
+    });
+
+    if (result.verified) {
+      mg30Store.notify("success", `Saved "${result.name}" to preset ${result.program}.`);
+      presetLibrary.presetNameInput = result.name;
+      this.setNewPresetBaseline(JSON.stringify(this.warningState.parsedConfig ?? {}, null, 4));
+    } else {
+      mg30Store.notify(
+        "warning",
+        `Wrote "${result.name}" to preset ${result.program}, but reading it back did not match.`,
+      );
+    }
+
+    return result;
+  }
   async exportJson() {
     const config = this.warningState.parsedConfig;
     if (!config) return;

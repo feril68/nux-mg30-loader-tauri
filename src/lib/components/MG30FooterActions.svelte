@@ -5,6 +5,11 @@
     resetTitle?: string;
     disableReset?: boolean;
     disableLoad?: boolean;
+    /** Optional third action placed before the primary one (e.g. save to device). */
+    extraLabel?: string;
+    extraTitle?: string;
+    disableExtra?: boolean;
+    onExtra?: () => void;
     onReset: () => void;
     onLoad: () => void;
   }
@@ -15,6 +20,10 @@
     resetTitle = "Bypass every block on the MG-30",
     disableReset = false,
     disableLoad = false,
+    extraLabel,
+    extraTitle,
+    disableExtra = false,
+    onExtra,
     onReset,
     onLoad,
   }: Props = $props();
@@ -30,6 +39,18 @@
   >
     {resetLabel}
   </button>
+  {#if extraLabel}
+    <button
+      type="button"
+      class="extra-btn btn btn--ghost"
+      title={extraTitle ?? extraLabel}
+      data-testid="footer-extra"
+      disabled={disableExtra}
+      onclick={onExtra}
+    >
+      {extraLabel}
+    </button>
+  {/if}
   <button type="button" class="load-btn btn btn--primary" disabled={disableLoad} onclick={onLoad}>
     {loadLabel}
   </button>
@@ -52,6 +73,18 @@
     text-decoration: underline;
     text-underline-offset: 3px;
     text-decoration-color: var(--line-strong);
+  }
+  .extra-btn {
+    height: 34px;
+    padding: 0 12px;
+    border-color: var(--line);
+    color: var(--ink-2);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+  }
+  .extra-btn:hover:enabled {
+    color: var(--ink);
+    border-color: var(--line-strong);
   }
   .load-btn {
     height: 34px;

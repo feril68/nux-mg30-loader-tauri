@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { SavedPreset } from "$lib/mg30/presetLibrary";
+  import { PRESET_NAME_MAX } from "$lib/mg30/core/presetCodec";
 
   interface Props {
     savedPresets: SavedPreset[];
@@ -414,6 +415,7 @@
       bind:value={presetNameInput}
       oninput={(e) => onNameInput((e.target as HTMLInputElement).value)}
       type="text"
+      maxlength={PRESET_NAME_MAX}
       placeholder="Preset name..."
       class="ctl lib-input"
       aria-label="Preset name"

@@ -23,6 +23,10 @@ replace testing with the desktop app and a physical MG-30.
 - **Device loading** — send model, parameter, bypass, swap, and chain-order
   commands to a connected MG-30. Live CC is enabled only after a successful
   device load; preview mode keeps edits local.
+- **Save to the pedal** — write the loaded patch into a preset slot on the MG-30,
+  name included, using the protocol's snapshot → write → commit → verify
+  sequence. The target slot's current name is read first so an overwrite is
+  confirmed rather than assumed.
 - **AI Loader (`/ai-loader`)** — create or refine a tone using Gemini or Ollama,
   or copy a prompt for use with a web-based AI service.
 - **AI Additional Info (`/ai-info`)** — view rendered Markdown reasoning and
@@ -222,6 +226,19 @@ A block is switched off on the pedal with `"bypass": true`, which keeps its
 `name` and parameters (the pedal encodes this as the model number plus 64). An
 empty object means the block was never configured, which the editor shows as
 `OFF`; selecting a model clears the `bypass` flag again.
+
+### Preset names
+
+The pedal stores names in 16 seven-bit slots, so the app follows the same rule
+everywhere a name is entered or saved:
+
+- **16 characters maximum**, trimmed of leading/trailing spaces.
+- **Printable ASCII only** (`0x20`–`0x7E`). Accented letters, emoji and CJK are
+  structurally impossible; the app strips them rather than letting the pedal
+  truncate mid-word.
+- Names are zero-padded on the wire and read back up to the first NUL.
+
+The save dialog shows the sanitised name and its character count before writing.
 
 The following is a valid minimal structure:
 

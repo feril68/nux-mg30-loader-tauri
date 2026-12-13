@@ -5,11 +5,13 @@
   import PresetLibraryBar from "$lib/components/PresetLibraryBar.svelte";
   import SignalChainStrip from "$lib/components/SignalChainStrip.svelte";
   import BlockEditorDrawer from "$lib/components/BlockEditorDrawer.svelte";
+  import SaveToDeviceDialog from "$lib/components/SaveToDeviceDialog.svelte";
   import { mg30Store } from "$lib/mg30/mg30State.svelte";
   import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
   import { JsonLoaderController } from "$lib/mg30/jsonLoaderController.svelte";
 
   const ctrl = $state(new JsonLoaderController());
+  let isSaveDialogOpen = $state(false);
 
   onMount(() => {
     void ctrl.mount();
@@ -148,11 +150,23 @@
         mg30Store.isResettingBypass ||
         mg30Store.appState === "loading"}
       disableLoad={!ctrl.canLoadToDevice}
+      extraLabel="SAVE TO DEVICE"
+      disableExtra={!mg30Store.isConnected || mg30Store.appState === "loading"}
+      onExtra={() => (isSaveDialogOpen = true)}
       onReset={() => mg30Store.resetAllBypass()}
       onLoad={() => ctrl.loadToDevice()}
     />
   {/snippet}
 </MG30PageLayout>
+
+{#if isSaveDialogOpen}
+  <SaveToDeviceDialog
+    defaultName={presetLibrary.presetNameInput}
+    onClose={() => (isSaveDialogOpen = false)}
+    onIdentify={() => ctrl.identifyPedalPreset()}
+    onSave={(name) => ctrl.saveToPedal(name)}
+  />
+{/if}
 
 <style>
   .editor-container {

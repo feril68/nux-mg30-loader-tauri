@@ -4,6 +4,10 @@ import { JsonLoaderController } from "$lib/mg30/jsonLoaderController.svelte";
 import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
 import { presetRepository } from "$lib/mg30/presetRepository.svelte";
 import { CC_MAPPING_DICT, MODEL_BASE_DICT } from "$lib/mg30/constants";
+import { getBlockModelName } from "$lib/mg30/blockHelpers";
+import { getModelSourceBlock } from "$lib/mg30/swap";
+import { resolveModelSelection } from "$lib/mg30/midiMapping";
+import type { EffectBlock } from "$lib/mg30/types/mg30";
 import type { EditorDraft } from "$lib/mg30/draftStorage";
 
 const mocks = vi.hoisted(() => ({
@@ -32,6 +36,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("$lib/mg30/mg30State.svelte", () => ({ mg30Store: mocks.store }));
+vi.mock("$lib/mg30/devicePresets", () => ({
+  identifyPedalPreset: vi.fn(),
+  readEditBufferBlockSlots: vi.fn(async () => []),
+  savePatchToCurrentPreset: vi.fn(),
+}));
 vi.mock("$lib/mg30/midiInput", () => ({
   startDeviceListener: vi.fn(async (handler: (bytes: number[]) => void) => {
     mocks.deviceHandler = handler;
@@ -473,7 +482,7 @@ describe("JSON loader controller", () => {
     expect(JSON.parse(controller.jsonText).amp.parameter.bass).toBe(77);
   });
 
-  it("follows a model change made on the pedal", async () => {
+  it("pauses live CC when the pedal reports a different model", async () => {
     const controller = new JsonLoaderController();
     controller.jsonText = JSON.stringify(
       { ...DEFAULT_MG30_CONFIG, amp: { name: "starlift" } },
@@ -483,10 +492,33 @@ describe("JSON loader controller", () => {
     await controller.mount();
     mocks.store.liveCCEnabled = true;
 
+    // Model 1 is not the amp in the editor: the pedal moved to another patch.
     mocks.deviceHandler!([0xb0, CC_MAPPING_DICT.select.amp, 1]);
 
-    const firstModel = Object.keys(MODEL_BASE_DICT.amp)[0];
-    expect(JSON.parse(controller.jsonText).amp.name).toBe(firstModel);
+    expect(mocks.store.liveCCEnabled).toBe(false);
+    expect(mocks.store.notify).toHaveBeenCalledWith(
+      "warning",
+      expect.stringContaining("different preset"),
+    );
+    // The editor keeps the patch the user was working on.
+    expect(JSON.parse(controller.jsonText).amp.name).toBe("starlift");
+  });
+
+  it("keeps live CC on when the pedal only toggles a known model", async () => {
+    const controller = new JsonLoaderController();
+    const ampModel = Object.keys(MODEL_BASE_DICT.amp)[0];
+    controller.jsonText = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, amp: { name: ampModel } },
+      null,
+      4,
+    );
+    await controller.mount();
+    mocks.store.liveCCEnabled = true;
+
+    mocks.deviceHandler!([0xb0, CC_MAPPING_DICT.select.amp, 1 | 0x40]);
+
+    expect(mocks.store.liveCCEnabled).toBe(true);
+    expect(JSON.parse(controller.jsonText).amp.bypass).toBe(true);
   });
 
   it("ignores pedal traffic when live CC is off or a load is running", async () => {
@@ -516,7 +548,7 @@ describe("JSON loader controller", () => {
   it("applies a bypass made on the pedal", async () => {
     const controller = new JsonLoaderController();
     controller.jsonText = JSON.stringify(
-      { ...DEFAULT_MG30_CONFIG, efx: { name: "phaser", parameter: {} } },
+      { ...DEFAULT_MG30_CONFIG, efx: { name: "rcBoost", parameter: {} } },
       null,
       4,
     );
@@ -524,11 +556,13 @@ describe("JSON loader controller", () => {
     mocks.store.liveCCEnabled = true;
 
     const efxModel = Object.keys(MODEL_BASE_DICT.efx)[0];
-    mocks.deviceHandler!([0xb0, CC_MAPPING_DICT.select.efx, 1 | 0x40]);
+    const efxIndex = Object.keys(MODEL_BASE_DICT.efx).indexOf("rcBoost") + 1;
+    mocks.deviceHandler!([0xb0, CC_MAPPING_DICT.select.efx, efxIndex | 0x40]);
 
     const efx = JSON.parse(controller.jsonText).efx;
     expect(efx.bypass).toBe(true);
-    expect(efx.name).toBe(efxModel);
+    expect(efx.name).toBe("rcBoost");
+    expect(efxModel).toBeTypeOf("string");
   });
 
   it("follows the screen the pedal was paged to", async () => {
@@ -554,5 +588,65 @@ describe("JSON loader controller", () => {
 
     expect(JSON.parse(controller.jsonText).amp.bypass).toBe(true);
     expect(mocks.store.setBlockModel).toHaveBeenCalledWith("amp", "starlift", "amp", true);
+  });
+  it("turns live CC off when the pedal no longer holds the edited patch", async () => {
+    const { readEditBufferBlockSlots } = await import("$lib/mg30/devicePresets");
+    const controller = new JsonLoaderController();
+    const ampModel = Object.keys(MODEL_BASE_DICT.amp)[0];
+    controller.jsonText = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, amp: { name: ampModel } },
+      null,
+      4,
+    );
+    await controller.mount();
+    mocks.store.liveCCEnabled = true;
+
+    // The pedal reports a different amp model than the one in the editor.
+    const slots = new Array<number>(11).fill(0);
+    slots[CC_MAPPING_DICT.select.amp] = 9;
+    vi.mocked(readEditBufferBlockSlots).mockResolvedValue(slots);
+
+    await controller.checkPedalSync();
+
+    expect(mocks.store.liveCCEnabled).toBe(false);
+    expect(mocks.store.notify).toHaveBeenCalledWith(
+      "warning",
+      expect.stringContaining("different preset"),
+    );
+  });
+
+  it("keeps live CC on while the pedal still matches the editor", async () => {
+    const { readEditBufferBlockSlots } = await import("$lib/mg30/devicePresets");
+    const controller = new JsonLoaderController();
+    const ampModel = Object.keys(MODEL_BASE_DICT.amp)[0];
+    controller.jsonText = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, amp: { name: ampModel } },
+      null,
+      4,
+    );
+    await controller.mount();
+    mocks.store.liveCCEnabled = true;
+
+    // Mirror the whole config the way the pedal would report it.
+    const slots = new Array<number>(11).fill(0);
+    const config = JSON.parse(controller.jsonText);
+    for (const [block, slot] of Object.entries(CC_MAPPING_DICT.select) as Array<
+      [EffectBlock, number]
+    >) {
+      const model = getBlockModelName(block, config[block]);
+      if (!model) continue;
+      const expected = resolveModelSelection(
+        block,
+        model,
+        getModelSourceBlock(block, config[block]),
+        config[block]?.bypass === true,
+      );
+      if (expected) slots[slot] = expected.value;
+    }
+    vi.mocked(readEditBufferBlockSlots).mockResolvedValue(slots);
+
+    await controller.checkPedalSync();
+
+    expect(mocks.store.liveCCEnabled).toBe(true);
   });
 });

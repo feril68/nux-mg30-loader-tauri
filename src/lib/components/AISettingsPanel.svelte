@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AIProvider } from "$lib/ai/storage";
+  import type { AIProvider, DeepSeekThinking, PatchSafetyMode } from "$lib/ai/storage";
 
   interface Props {
     isOpen: boolean;
@@ -7,6 +7,10 @@
     geminiApiKey: string;
     geminiModel: string;
     ollamaModel: string;
+    deepseekApiKey: string;
+    deepseekModel: string;
+    deepseekThinking: DeepSeekThinking;
+    safetyMode: PatchSafetyMode;
     savedMessage: string;
     onToggle: () => void;
     onSave: () => void;
@@ -18,19 +22,30 @@
     geminiApiKey = $bindable(),
     geminiModel = $bindable(),
     ollamaModel = $bindable(),
+    deepseekApiKey = $bindable(),
+    deepseekModel = $bindable(),
+    deepseekThinking = $bindable(),
+    safetyMode = $bindable(),
     savedMessage,
     onToggle,
     onSave,
   }: Props = $props();
 
   let isGeminiSelected = $derived(provider === "gemini");
+  let summary = $derived(
+    provider === "gemini"
+      ? geminiModel || "gemini"
+      : provider === "deepseek"
+        ? deepseekModel || "deepseek"
+        : ollamaModel || "ollama",
+  );
 </script>
 
 <section class="settings-section" class:is-open={isOpen}>
   <button type="button" class="settings-header" aria-expanded={isOpen} onclick={onToggle}>
     <span class="settings-title">AI SETTINGS</span>
     <span class="settings-summary num">
-      {isGeminiSelected ? geminiModel || "gemini" : ollamaModel || "ollama"}
+      {summary}
     </span>
     <svg class="settings-chevron" class:is-open={isOpen} viewBox="0 0 9 6" aria-hidden="true">
       <path
@@ -52,6 +67,7 @@
           <select id="provider" class="ctl" bind:value={provider}>
             <option value="gemini">Gemini API</option>
             <option value="ollama">Ollama (Local)</option>
+            <option value="deepseek">DeepSeek API</option>
           </select>
         </div>
 
@@ -76,6 +92,41 @@
               placeholder="e.g. gemini-2.5-flash"
             />
           </div>
+        {:else if provider === "deepseek"}
+          <div class="field">
+            <label for="deepseek-key">DeepSeek API Key *</label>
+            <input
+              id="deepseek-key"
+              class="ctl"
+              bind:value={deepseekApiKey}
+              type="password"
+              placeholder="Paste your DeepSeek API key"
+            />
+          </div>
+          <div class="field">
+            <label for="deepseek-model">DeepSeek Model</label>
+            <input
+              id="deepseek-model"
+              class="ctl"
+              bind:value={deepseekModel}
+              type="text"
+              placeholder="e.g. deepseek-flash"
+            />
+          </div>
+          <div class="field">
+            <label for="deepseek-thinking">Thinking</label>
+            <select
+              id="deepseek-thinking"
+              class="ctl"
+              data-testid="deepseek-thinking-select"
+              bind:value={deepseekThinking}
+            >
+              <option value="high">On · high (default)</option>
+              <option value="low">On · low (faster)</option>
+              <option value="max">On · max (slowest)</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
         {:else}
           <div class="field">
             <label for="ollama-model">Ollama Model</label>
@@ -89,6 +140,24 @@
           </div>
         {/if}
       </div>
+
+      <div class="field">
+        <label for="safety-mode">Patch safety</label>
+        <select
+          id="safety-mode"
+          class="ctl"
+          data-testid="safety-mode-select"
+          bind:value={safetyMode}
+        >
+          <option value="repair">Repair (recommended)</option>
+          <option value="warn">Warn only</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <p class="safety-note">
+        Repair fixes output overload, ungated noise and runaway feedback in generated patches.
+        Deliberate fuzz or lo-fi dirt is never clamped, only warned about.
+      </p>
 
       <div class="settings-actions">
         <button type="button" class="btn btn--small" onclick={onSave}>SAVE SETTINGS</button>
@@ -157,6 +226,12 @@
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 12px;
     max-width: 780px;
+  }
+  .safety-note {
+    margin: 0 0 10px;
+    font-size: 10px;
+    line-height: 1.5;
+    color: var(--ink-3);
   }
   .settings-actions {
     display: flex;

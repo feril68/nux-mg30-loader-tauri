@@ -140,8 +140,14 @@ function normalizeGeneratedPayload(parsed: unknown): GeneratedAiPayload {
  * an unanswered IPC call would otherwise leave the UI in its busy state forever.
  */
 export const AI_REQUEST_TIMEOUT_MS = 100_000;
+/** Thinking mode is slower than a plain completion; the backend allows 180 s. */
+export const DEEPSEEK_REQUEST_TIMEOUT_MS = 190_000;
 
-function invokeWithTimeout<T>(command: string, payload: Record<string, unknown>): Promise<T> {
+function invokeWithTimeout<T>(
+  command: string,
+  payload: Record<string, unknown>,
+  timeoutMs = AI_REQUEST_TIMEOUT_MS,
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(
@@ -151,7 +157,7 @@ function invokeWithTimeout<T>(command: string, payload: Record<string, unknown>)
           )} seconds. Check that it is reachable, then try again.`,
         ),
       );
-    }, AI_REQUEST_TIMEOUT_MS);
+    }, timeoutMs);
 
     invoke<T>(command, payload).then(
       (result) => {
@@ -179,12 +185,25 @@ async function runPromptAgainstProvider(
             prompt,
           },
         })
-      : await invokeWithTimeout<{ response: string }>("ollama_generate", {
-          payload: {
-            model: settings.ollamaModel.trim() || "mg30-ai",
-            prompt,
-          },
-        });
+      : settings.provider === "deepseek"
+        ? await invokeWithTimeout<{ response: string }>(
+            "deepseek_generate",
+            {
+              payload: {
+                apiKey: (settings.deepseekApiKey ?? "").trim(),
+                model: settings.deepseekModel?.trim() || "deepseek-flash",
+                prompt,
+                thinking: settings.deepseekThinking ?? "high",
+              },
+            },
+            DEEPSEEK_REQUEST_TIMEOUT_MS,
+          )
+        : await invokeWithTimeout<{ response: string }>("ollama_generate", {
+            payload: {
+              model: settings.ollamaModel.trim() || "mg30-ai",
+              prompt,
+            },
+          });
 
   const parsed = JSON.parse(extractJsonObject(res.response)) as unknown;
   return normalizeGeneratedPayload(parsed);

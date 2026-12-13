@@ -27,7 +27,7 @@ replace testing with the desktop app and a physical MG-30.
   name included, using the protocol's snapshot → write → commit → verify
   sequence. The target slot's current name is read first so an overwrite is
   confirmed rather than assumed.
-- **AI Loader (`/ai-loader`)** — create or refine a tone using Gemini or Ollama,
+- **Tone safety** — generated patches are checked for output-stage overload, un-gated\n noise and runaway feedback before they reach the pedal; deliberate fuzz or lo-fi\n dirt is kept. The same check is available for any patch in the editor.\n- **AI Loader (`/ai-loader`)** — create or refine a tone using Gemini or Ollama,
   or copy a prompt for use with a web-based AI service.
 - **AI Additional Info (`/ai-info`)** — view rendered Markdown reasoning and
   the last generated JSON output.
@@ -176,10 +176,17 @@ Open **AI SETTINGS** on the AI Loader page and choose a provider:
   [Google AI Studio](https://aistudio.google.com/app/apikey), then enter the
   key and model in AI Settings. The backend sends requests to Google's
   Generative Language API, so an internet connection is required.
+- **DeepSeek** — create an API key at platform.deepseek.com, then enter the key
+  and a model (`deepseek-flash`, or `deepseek-v4-pro`). Requests go to
+  `https://api.deepseek.com/chat/completions`. Thinking mode is on by default
+  (effort `high`) and can be set to `low`, `max` or `off` in AI settings; it costs
+  extra seconds before the patch appears, and the DeepSeek request allows 180 s.
 - **Ollama (Local)** — enter a model available to your Ollama installation.
   Ollama must be running locally at `http://127.0.0.1:11434`, which is the
   backend's configured endpoint. Pull a model first with `ollama pull <model>`
   and start the service with `ollama serve` if it is not already running.
+  Remote APIs and local models can be compared on the same brief: the tone-safety
+  report shows how many values each model needed repaired.
 
 ## Where your patches live
 
@@ -195,10 +202,10 @@ both sides.
 
 ## Security notes
 
-- **API key** — the Gemini key is kept in the operating system's credential
-  store (Windows Credential Manager) under the account `gemini-api-key`; it is
-  not written to web storage. A key stored by an older version is moved into the
-  credential store on first launch. If the credential store is unavailable the
+- **API keys** — the Gemini and DeepSeek keys are kept in the operating system's credential
+  store (Windows Credential Manager) under the accounts `gemini-api-key` and
+  `deepseek-api-key`; neither is written to web storage. A key stored by an older
+  version is moved into the credential store on first launch. If it is unavailable either
   key falls back to web storage and the app says so.
 - **Content Security Policy** — the webview runs with a CSP that allows only
   same-origin resources plus the Tauri IPC endpoints; remote scripts, frames,
@@ -314,3 +321,39 @@ If a dev server is killed instead of stopped, Vite can refuse to start with
 `Pass --bypass-lock to bypass this check`. Delete the stale lock and retry:
 `Remove-Item -Recurse -Force node_modules/.vite/lock`. The Playwright harness
 already passes `--bypass-lock`, so this only affects manual `npm run dev`.
+
+## Tone safety
+
+A generated patch is checked before it is saved or loaded, and the editor can
+check any patch — generated, imported or hand-written — from the `SAFETY` chip in
+the patch header.
+
+What it looks at:
+
+- **Output-stage overload**: amp `master` + `level` plus the cabinet's `levelIr`
+  (dB) and any compressor makeup gain. This is the usual cause of crackling that
+  only appears on hard playing.
+- **Un-gated high gain**: an amp above 60 gain with no usable gate, or gate
+  sensitivity below the noise floor — the hiss between notes.
+- **Runaway effects**: delay `feedback`/`repeat` above 45, reverb level above 50 on
+  a long decay.
+- **Warnings only**: very hot cabinet level, extreme bass on high gain, compressor
+  clipping in a patch whose character is clean.
+
+What it deliberately does **not** do: it never removes fuzz, drive or amp dirt.
+Character decides the policy — `Clean` repairs everything, `Crunch & drive` keeps
+the dirt and repairs overload/noise, `Lo-fi / crackle` keeps both overload and
+reverb and only fixes artefacts. `Auto` infers the character from the brief and
+the patch.
+
+Controls:
+
+- **PATCH SAFETY** in AI settings: `Repair` (default), `Warn only`, `Off`.
+- **Tone character** on the AI Loader form, or `Auto`.
+- After a repair the notice offers **USE ORIGINAL**, which loads the untouched
+  model output so the two takes can be compared.
+- `APPLY FIXES` in the editor is one undo step and is mirrored to the pedal when
+  live CC is on.
+
+The thresholds in `src/lib/ai/presetSafety.ts` are heuristics, not physics: the
+pedal's internal gain mapping is undocumented, so tune the constants by ear.

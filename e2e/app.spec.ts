@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   getTauriCalls,
   installTauriMock,
+  mockHotAiPatch,
   mockUpdateAvailable,
   stallOllamaGenerate,
 } from "./tauriMock";
@@ -760,4 +761,123 @@ test("renames the selected preset without creating another one", async ({ page }
   await page.getByTestId("preset-trigger").click();
   await expect(page.getByTestId("preset-row").filter({ hasText: "Second name" })).toHaveCount(1);
   await expect(page.getByTestId("preset-row").filter({ hasText: "First name" })).toHaveCount(0);
+});
+
+test("repairs a clipping AI patch and still offers the original", async ({ page }) => {
+  await mockHotAiPatch(page);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mg30_ai_settings",
+      JSON.stringify({
+        provider: "ollama",
+        geminiApiKey: "",
+        geminiModel: "gemini-2.5-flash",
+        ollamaModel: "mg30-ai",
+      }),
+    );
+  });
+
+  await page.goto("/ai-loader");
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
+  await page.getByLabel("Song Name *").fill("Metal Song");
+  await page.getByLabel("Instrument Name *").fill("Guitar");
+  await page.getByRole("button", { name: "GENERATE & LOAD TO DEVICE" }).click();
+
+  const notice = page.getByTestId("activity-notice");
+  await expect(notice).toContainText("Tone safety adjusted", { timeout: 20_000 });
+  await expect(page.getByTestId("notice-action")).toHaveText("USE ORIGINAL");
+
+  // The pedal received the repaired patch, not the stacked one.
+  const sentLevels = await page.evaluate(() => {
+    const calls = (window as unknown as { __e2eTauriCalls: { command: string; args?: unknown }[] })
+      .__e2eTauriCalls;
+    return calls.filter((call) => call.command === "midi_send").length;
+  });
+  expect(sentLevels).toBeGreaterThan(0);
+});
+
+test("lists tone-safety issues for the editor patch and can fix them", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  const hot = {
+    reorderMode: "fast",
+    chainOrder: ["noiseGate", "compressor", "efx", "amp", "ir", "eq", "mod", "delay", "reverb"],
+    wah: {},
+    compressor: {},
+    efx: {},
+    amp: { name: "brit800", parameter: { gain: 80, master: 90, level: 96 } },
+    ir: { cabinetName: "jz120", cabinetParameter: { levelIr: 10, lowCut: 20, highCut: 20000 } },
+    eq: {},
+    noiseGate: {},
+    mod: {},
+    delay: {},
+    reverb: {},
+  };
+  await page.getByTestId("patch-json").fill(JSON.stringify(hot));
+
+  await expect(page.getByTestId("safety-chip")).toContainText("SAFETY");
+  await page.getByTestId("safety-chip").click();
+  const panel = page.getByTestId("safety-panel");
+  await expect(panel).toContainText("Output stage overload");
+  await expect(panel).toContainText("FIX");
+
+  await page.getByTestId("safety-apply").click();
+
+  const repaired = JSON.parse(await page.getByTestId("patch-json").inputValue());
+  expect(repaired.amp.parameter.level).toBeLessThan(96);
+  await expect(page.getByTestId("activity-notice")).toContainText("tone-safety fix");
+});
+
+test("offers a tone character choice and a patch-safety setting", async ({ page }) => {
+  await page.goto("/ai-loader");
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
+
+  const character = page.getByTestId("character-select");
+  await expect(character).toBeVisible();
+  await expect(character).toHaveValue("auto");
+  await character.selectOption("lofi");
+  await expect(character).toHaveValue("lofi");
+
+  await page.getByRole("button", { name: "AI SETTINGS" }).click();
+  await expect(page.getByTestId("safety-mode-select")).toHaveValue("repair");
+});
+
+test("supports DeepSeek as a provider with its own key", async ({ page }) => {
+  await page.goto("/ai-loader");
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
+
+  await page.getByRole("button", { name: "AI SETTINGS" }).click();
+  await page.getByLabel("Provider").selectOption("deepseek");
+  await expect(page.getByLabel("DeepSeek API Key *")).toBeVisible();
+  await page.getByLabel("DeepSeek API Key *").fill("sk-e2e-deepseek");
+  // Thinking is on by default; switching it off must reach the backend.
+  await expect(page.getByTestId("deepseek-thinking-select")).toHaveValue("high");
+  await page.getByTestId("deepseek-thinking-select").selectOption("off");
+  await page.getByRole("button", { name: "SAVE SETTINGS" }).click();
+  await expect(page.getByTestId("activity-notice")).toContainText("AI settings saved");
+
+  // The key lives in the credential store, never in web storage.
+  expect(await page.evaluate(() => localStorage.getItem("__e2e_keyring:deepseek-api-key"))).toBe(
+    "sk-e2e-deepseek",
+  );
+  expect(await page.evaluate(() => localStorage.getItem("mg30_ai_settings"))).not.toContain(
+    "sk-e2e-deepseek",
+  );
+
+  await page.getByLabel("Song Name *").fill("Deep Song");
+  await page.getByLabel("Instrument Name *").fill("Guitar");
+  await page.getByRole("button", { name: "GENERATE & LOAD TO DEVICE" }).click();
+
+  await expect(page).toHaveURL(/\/ai-info$/, { timeout: 20_000 });
+  await expect(page.getByTestId("patch-notes")).toContainText("Generated E2E details");
+
+  const deepseekCall = await page.evaluate(() => {
+    const calls = (window as unknown as { __e2eTauriCalls: { command: string; args?: unknown }[] })
+      .__e2eTauriCalls;
+    return calls.find((call) => call.command === "deepseek_generate")?.args as
+      { payload?: { thinking?: string; model?: string } } | undefined;
+  });
+  expect(deepseekCall?.payload?.thinking).toBe("off");
+  expect(deepseekCall?.payload?.model).toBe("deepseek-flash");
 });

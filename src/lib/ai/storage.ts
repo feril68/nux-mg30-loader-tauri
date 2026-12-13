@@ -1,23 +1,35 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type AIProvider = "gemini" | "ollama";
+export type AIProvider = "gemini" | "ollama" | "deepseek";
+export type PatchSafetyMode = "repair" | "warn" | "off";
+export type PatchCharacter = "auto" | "clean" | "driven" | "lofi";
+export type DeepSeekThinking = "off" | "low" | "high" | "max";
 
 export interface AISettings {
   provider: AIProvider;
   geminiApiKey: string;
   geminiModel: string;
   ollamaModel: string;
+  /** Cloud provider key; kept in the OS credential store like the Gemini one. */
+  deepseekApiKey?: string;
+  deepseekModel?: string;
+  /** DeepSeek thinking mode effort; "off" disables the chain of thought. */
+  deepseekThinking?: DeepSeekThinking;
+  /** What tone safety may do to a generated patch (defaults to repair). */
+  safetyMode?: PatchSafetyMode;
+  /** The character the request is aiming for (defaults to auto-detection). */
+  character?: PatchCharacter;
 }
 
 export interface AISettingsLoadResult {
   settings: AISettings;
-  /** True when the key came from (or was moved to) the OS credential store. */
+  /** True when at least one key came from (or was moved to) the credential store. */
   keyFromKeyring: boolean;
 }
 
 export interface AISettingsSaveResult {
   settings: AISettings;
-  /** Set when the key had to stay in web storage because the keyring failed. */
+  /** Set when a key had to stay in web storage because the keyring failed. */
   warning?: string;
 }
 
@@ -25,8 +37,20 @@ const AI_SETTINGS_STORAGE_KEY = "mg30_ai_settings";
 const ADDITIONAL_INFO_STORAGE_KEY = "mg30_ai_additional_info";
 const GENERATED_JSON_STORAGE_KEY = "mg30_ai_generated_json";
 
-/** Account name of the Gemini key in the OS credential store. */
+/** Account names in the OS credential store. */
 export const GEMINI_KEY_ACCOUNT = "gemini-api-key";
+export const DEEPSEEK_KEY_ACCOUNT = "deepseek-api-key";
+
+interface CloudKey {
+  account: string;
+  /** Settings field that holds the key while the keyring is unavailable. */
+  field: "geminiApiKey" | "deepseekApiKey";
+}
+
+const CLOUD_KEYS: CloudKey[] = [
+  { account: GEMINI_KEY_ACCOUNT, field: "geminiApiKey" },
+  { account: DEEPSEEK_KEY_ACCOUNT, field: "deepseekApiKey" },
+];
 
 function canUseStorage(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
@@ -38,6 +62,11 @@ export function getDefaultAISettings(): AISettings {
     geminiApiKey: "",
     geminiModel: "gemini-2.5-flash",
     ollamaModel: "mg30-ai",
+    deepseekApiKey: "",
+    deepseekModel: "deepseek-flash",
+    deepseekThinking: "high",
+    safetyMode: "repair",
+    character: "auto",
   };
 }
 
@@ -53,89 +82,115 @@ function readStoredSettings(): Partial<AISettings> {
   }
 }
 
-function normaliseSettings(stored: Partial<AISettings>, apiKey: string): AISettings {
+function normaliseSettings(stored: Partial<AISettings>, keys: AISettings): AISettings {
   const defaults = getDefaultAISettings();
-  const modelValue = (value: unknown, fallback: string): string =>
+  const textValue = (value: unknown, fallback: string): string =>
     typeof value === "string" && value.trim() ? value.trim() : fallback;
 
   return {
-    provider: stored.provider === "ollama" ? "ollama" : "gemini",
-    geminiApiKey: apiKey,
-    geminiModel: modelValue(stored.geminiModel, defaults.geminiModel),
-    ollamaModel: modelValue(stored.ollamaModel, defaults.ollamaModel),
+    provider:
+      stored.provider === "ollama" || stored.provider === "deepseek" ? stored.provider : "gemini",
+    geminiApiKey: keys.geminiApiKey,
+    geminiModel: textValue(stored.geminiModel, defaults.geminiModel),
+    ollamaModel: textValue(stored.ollamaModel, defaults.ollamaModel),
+    deepseekApiKey: keys.deepseekApiKey,
+    deepseekModel: textValue(stored.deepseekModel, defaults.deepseekModel ?? "deepseek-flash"),
+    deepseekThinking:
+      stored.deepseekThinking === "off" ||
+      stored.deepseekThinking === "low" ||
+      stored.deepseekThinking === "max"
+        ? stored.deepseekThinking
+        : "high",
+    safetyMode:
+      stored.safetyMode === "warn" || stored.safetyMode === "off" ? stored.safetyMode : "repair",
+    character:
+      stored.character === "clean" || stored.character === "driven" || stored.character === "lofi"
+        ? stored.character
+        : "auto",
   };
 }
 
-/**
- * Writes the non-secret settings. The API key is deliberately never persisted
- * here: it belongs in the OS credential store.
- */
-function writeStoredSettings(settings: AISettings, includeKey: boolean): void {
+/** Persists everything except the keys, which belong in the credential store. */
+function writeStoredSettings(settings: AISettings, includeKeys: boolean): void {
   if (!canUseStorage()) return;
   try {
-    const { geminiApiKey, ...rest } = settings;
-    const payload = includeKey ? { ...rest, geminiApiKey } : rest;
+    const { geminiApiKey, deepseekApiKey, ...rest } = settings;
+    const payload = includeKeys ? { ...rest, geminiApiKey, deepseekApiKey } : rest;
     window.localStorage.setItem(AI_SETTINGS_STORAGE_KEY, JSON.stringify(payload));
   } catch {
     /* storage full or unavailable: settings stay in memory */
   }
 }
 
-async function readKeyFromKeyring(): Promise<string | null | "unavailable"> {
+async function readSecret(account: string): Promise<string | null | "unavailable"> {
   try {
-    return await invoke<string | null>("secret_get", { account: GEMINI_KEY_ACCOUNT });
+    return await invoke<string | null>("secret_get", { account });
   } catch {
     return "unavailable";
   }
 }
 
-/**
- * Loads the AI settings, taking the API key from the OS credential store when
- * it is available. A key left in web storage by an older version is moved over
- * and then removed from there.
- */
-export async function loadAISettings(): Promise<AISettingsLoadResult> {
-  const stored = readStoredSettings();
-  const legacyKey = typeof stored.geminiApiKey === "string" ? stored.geminiApiKey.trim() : "";
-
-  const keyringValue = await readKeyFromKeyring();
-  if (keyringValue === "unavailable") {
-    return {
-      settings: normaliseSettings(stored, legacyKey),
-      keyFromKeyring: false,
-    };
+async function writeSecretChecked(account: string, value: string): Promise<string | null> {
+  try {
+    await invoke("secret_set", { account, value });
+    // Read it back before trusting the store: a keychain that accepts writes and
+    // silently drops them would otherwise cost the user their key silently.
+    const kept = await invoke<string | null>("secret_get", { account });
+    return kept === value ? null : "the keychain did not keep the key";
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
   }
-
-  if (keyringValue) {
-    return {
-      settings: normaliseSettings(stored, keyringValue),
-      keyFromKeyring: true,
-    };
-  }
-
-  if (legacyKey) {
-    // First run after the upgrade: move the key out of web storage.
-    try {
-      await invoke("secret_set", { account: GEMINI_KEY_ACCOUNT, value: legacyKey });
-      writeStoredSettings(normaliseSettings(stored, legacyKey), false);
-      return {
-        settings: normaliseSettings(stored, legacyKey),
-        keyFromKeyring: true,
-      };
-    } catch {
-      return {
-        settings: normaliseSettings(stored, legacyKey),
-        keyFromKeyring: false,
-      };
-    }
-  }
-
-  return { settings: normaliseSettings(stored, ""), keyFromKeyring: false };
 }
 
 /**
- * Stores the settings. The key goes to the OS credential store; if that is
- * unavailable it stays in web storage so the app keeps working, and the caller
+ * Loads the AI settings, taking cloud keys from the OS credential store when it
+ * is available. Keys left in web storage by an older version are moved over.
+ */
+export async function loadAISettings(): Promise<AISettingsLoadResult> {
+  const stored = readStoredSettings();
+  const keys: AISettings = {
+    ...getDefaultAISettings(),
+    geminiApiKey: typeof stored.geminiApiKey === "string" ? stored.geminiApiKey.trim() : "",
+    deepseekApiKey: typeof stored.deepseekApiKey === "string" ? stored.deepseekApiKey.trim() : "",
+  };
+
+  let keyFromKeyring = false;
+  let keyringAvailable = true;
+
+  for (const { account, field } of CLOUD_KEYS) {
+    const storedKey = keys[field] ?? "";
+    const keyringValue = await readSecret(account);
+
+    if (keyringValue === "unavailable") {
+      keyringAvailable = false;
+      continue;
+    }
+
+    if (keyringValue) {
+      keys[field] = keyringValue;
+      keyFromKeyring = true;
+      continue;
+    }
+
+    if (storedKey) {
+      const error = await writeSecretChecked(account, storedKey);
+      if (error) continue;
+      keyFromKeyring = true;
+    }
+  }
+
+  const settings = normaliseSettings(stored, keys);
+  // Drop plaintext keys once the credential store has them.
+  if (keyringAvailable && keyFromKeyring) {
+    writeStoredSettings(settings, false);
+  }
+
+  return { settings, keyFromKeyring };
+}
+
+/**
+ * Stores the settings. Cloud keys go to the OS credential store; if that is
+ * unavailable they stay in web storage so the app keeps working, and the caller
  * is told why.
  */
 export async function saveAISettings(settings: AISettings): Promise<AISettingsSaveResult> {
@@ -144,39 +199,37 @@ export async function saveAISettings(settings: AISettings): Promise<AISettingsSa
       provider: settings.provider,
       geminiModel: settings.geminiModel,
       ollamaModel: settings.ollamaModel,
+      deepseekModel: settings.deepseekModel,
+      deepseekThinking: settings.deepseekThinking,
+      safetyMode: settings.safetyMode,
+      character: settings.character,
     },
-    typeof settings.geminiApiKey === "string" ? settings.geminiApiKey.trim() : "",
+    {
+      ...getDefaultAISettings(),
+      geminiApiKey: (settings.geminiApiKey ?? "").trim(),
+      deepseekApiKey: (settings.deepseekApiKey ?? "").trim(),
+    },
   );
 
-  let keyringError: string | null = null;
-  try {
-    if (normalised.geminiApiKey) {
-      await invoke("secret_set", {
-        account: GEMINI_KEY_ACCOUNT,
-        value: normalised.geminiApiKey,
-      });
+  const failures: string[] = [];
 
-      // Read it back before trusting the store: a keychain that accepts writes
-      // and silently drops them would otherwise cost the user their key at the
-      // next launch, which is exactly what a mock store does.
-      const kept = await invoke<string | null>("secret_get", { account: GEMINI_KEY_ACCOUNT });
-      if (kept !== normalised.geminiApiKey) {
-        throw new Error("the keychain did not keep the key");
-      }
-    } else {
-      await invoke("secret_delete", { account: GEMINI_KEY_ACCOUNT }).catch(() => undefined);
+  for (const { account, field } of CLOUD_KEYS) {
+    const value = normalised[field] ?? "";
+    if (!value) {
+      await invoke("secret_delete", { account }).catch(() => undefined);
+      continue;
     }
-  } catch (error) {
-    keyringError = error instanceof Error ? error.message : String(error);
+    const error = await writeSecretChecked(account, value);
+    if (error) failures.push(error);
   }
 
-  writeStoredSettings(normalised, keyringError !== null);
+  writeStoredSettings(normalised, failures.length > 0);
 
-  return keyringError === null
+  return failures.length === 0
     ? { settings: normalised }
     : {
         settings: normalised,
-        warning: `The API key could not be stored in the system keychain (${keyringError}); it was kept in local storage instead.`,
+        warning: `The API key could not be stored in the system keychain (${failures[0]}); it was kept in local storage instead.`,
       };
 }
 

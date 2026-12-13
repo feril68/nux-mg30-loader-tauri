@@ -14,6 +14,9 @@
   import type { MG30FullConfig } from "$lib/mg30/types/mg30";
   import {
     type AIProvider,
+    type DeepSeekThinking,
+    type PatchCharacter,
+    type PatchSafetyMode,
     getDefaultAISettings,
     loadAISettings,
     saveAISettings,
@@ -45,6 +48,11 @@
   let geminiApiKey = $state("");
   let geminiModel = $state("gemini-2.5-flash");
   let ollamaModel = $state("mg30-ai");
+  let deepseekApiKey = $state("");
+  let deepseekModel = $state("deepseek-flash");
+  let deepseekThinking = $state<DeepSeekThinking>("high");
+  let safetyMode = $state<PatchSafetyMode>("repair");
+  let character = $state<PatchCharacter>("auto");
   let settingsSavedMessage = $state("");
   let isSettingsOpen = $state(false);
 
@@ -53,13 +61,24 @@
   let disableGenerate = $derived(
     mg30Store.appState === "loading" ||
       (isGeminiSelected && !geminiApiKey.trim()) ||
+      (provider === "deepseek" && !deepseekApiKey.trim()) ||
       (mode === "refine" && (!parsedBaseConfig || !refinementPrompt.trim())),
   );
 
   function currentWorkflowParams() {
     return {
       mode,
-      settings: { provider, geminiApiKey, geminiModel, ollamaModel },
+      settings: {
+        provider,
+        geminiApiKey,
+        geminiModel,
+        ollamaModel,
+        deepseekApiKey,
+        deepseekModel,
+        deepseekThinking,
+        safetyMode,
+        character,
+      },
       createInput: { songName, artistName, instrumentName, additionalInfo },
       refineInput: { parsedBaseConfig, refinementPrompt, basePresetLabel },
     };
@@ -82,6 +101,11 @@
         geminiApiKey = settings.geminiApiKey;
         geminiModel = settings.geminiModel;
         ollamaModel = settings.ollamaModel;
+        deepseekApiKey = settings.deepseekApiKey ?? "";
+        deepseekModel = settings.deepseekModel ?? "deepseek-flash";
+        deepseekThinking = settings.deepseekThinking ?? "high";
+        safetyMode = settings.safetyMode ?? "repair";
+        character = settings.character ?? "auto";
         // The base-patch picker reads the shared library, which loads from disk.
         await presetRepository.ensureLoaded();
         syncBaseConfig(true);
@@ -114,11 +138,21 @@
       geminiApiKey: geminiApiKey.trim(),
       geminiModel: geminiModel.trim() || fallback.geminiModel,
       ollamaModel: ollamaModel.trim() || fallback.ollamaModel,
+      deepseekApiKey: deepseekApiKey.trim(),
+      deepseekModel: deepseekModel.trim() || fallback.deepseekModel,
+      deepseekThinking,
+      safetyMode,
+      character,
     });
     provider = saved.settings.provider;
     geminiApiKey = saved.settings.geminiApiKey;
     geminiModel = saved.settings.geminiModel;
     ollamaModel = saved.settings.ollamaModel;
+    deepseekApiKey = saved.settings.deepseekApiKey ?? "";
+    deepseekModel = saved.settings.deepseekModel ?? "deepseek-flash";
+    deepseekThinking = saved.settings.deepseekThinking ?? "high";
+    safetyMode = saved.settings.safetyMode ?? "repair";
+    character = saved.settings.character ?? "auto";
     settingsSavedMessage = "Settings saved";
 
     if (saved.warning) {
@@ -219,6 +253,10 @@
         bind:geminiApiKey
         bind:geminiModel
         bind:ollamaModel
+        bind:deepseekApiKey
+        bind:deepseekModel
+        bind:deepseekThinking
+        bind:safetyMode
         savedMessage={settingsSavedMessage}
         onToggle={() => (isSettingsOpen = !isSettingsOpen)}
         onSave={() => void persistSettings()}
@@ -244,6 +282,30 @@
               onApplyQuickTweak={applyQuickTweak}
             />
           {/if}
+
+          <div class="character-row">
+            <label class="eyebrow" for="tone-character">Tone character</label>
+            <select
+              id="tone-character"
+              class="ctl character-select"
+              data-testid="character-select"
+              bind:value={character}
+            >
+              <option value="auto">Auto-detect</option>
+              <option value="clean">Clean</option>
+              <option value="driven">Crunch &amp; drive</option>
+              <option value="lofi">Lo-fi / crackle</option>
+            </select>
+            <span class="character-hint">
+              {character === "lofi"
+                ? "Dirt is kept; only artefacts are fixed."
+                : character === "clean"
+                  ? "Output overload and noise are repaired."
+                  : character === "driven"
+                    ? "Drive is kept; overload and noise are repaired."
+                    : "Inferred from the brief and the patch."}
+            </span>
+          </div>
         </div>
         <p class="card-foot">
           {mode === "create"
@@ -409,5 +471,23 @@
       flex-direction: column-reverse;
       align-items: stretch;
     }
+  }
+  .character-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .character-select {
+    height: 28px;
+    min-width: 150px;
+  }
+  .character-hint {
+    min-width: 0;
+    font-size: 10px;
+    line-height: 1.4;
+    color: var(--ink-3);
   }
 </style>

@@ -6,6 +6,7 @@ import { mg30Store } from "$lib/mg30/mg30State.svelte";
 import type { SavedPreset } from "$lib/mg30/presetLibrary";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 import { loadGeneratedPatch, persistGeneratedPatch } from "$lib/ai/patchLifecycle";
+import { applySafety, describeChanges, type SafetyReport } from "$lib/ai/presetSafety";
 export { revertPreviousAiConfig } from "$lib/ai/patchLifecycle";
 export {
   resolveBasePresetById,
@@ -43,6 +44,38 @@ export interface RunAiWorkflowResult {
   nextBasePresetLabel?: string;
   resetCreateForm?: boolean;
   resetRefinePrompt?: boolean;
+  /** Tone-safety outcome for the generated patch, when anything was reported. */
+  safety?: SafetyReport;
+}
+
+/**
+ * Reports what tone safety did, and offers the untouched model output in one
+ * click so a repaired patch can be compared with what the AI actually wrote.
+ */
+function notifySafetyOutcome(report: SafetyReport, originalConfig: MG30FullConfig, name: string) {
+  if (report.changes.length === 0) {
+    if (report.issues.length === 0) return;
+    mg30Store.notify(
+      "info",
+      `Tone safety: ${report.issues.length} notice${report.issues.length === 1 ? "" : "s"} (${report.issues[0].message})`,
+    );
+    return;
+  }
+
+  const useOriginal = () => {
+    if (!mg30Store.isConnected) {
+      mg30Store.notify("warning", "Connect the MG-30 to load the original, unadjusted patch.");
+      return;
+    }
+    void mg30Store.loadPresetToDevice(originalConfig, name, { completionDelayMs: 200 });
+    mg30Store.notify("info", "Loaded the AI output without tone-safety adjustments.");
+  };
+
+  mg30Store.notify(
+    "info",
+    `Tone safety adjusted ${report.changes.length} value${report.changes.length === 1 ? "" : "s"} (${describeChanges(report.changes)}). Character: ${report.character}.`,
+    { actionLabel: "USE ORIGINAL", action: useOriginal },
+  );
 }
 
 function getOllamaActions() {
@@ -71,6 +104,10 @@ export function validateAiWorkflowInput(params: RunAiWorkflowParams): ActivityMe
 
   if (settings.provider === "gemini" && !settings.geminiApiKey.trim()) {
     return { kind: "warning", text: "A Gemini API key is required" };
+  }
+
+  if (settings.provider === "deepseek" && !(settings.deepseekApiKey ?? "").trim()) {
+    return { kind: "warning", text: "A DeepSeek API key is required" };
   }
 
   if (mode === "create" && (!createInput.songName.trim() || !createInput.instrumentName.trim())) {
@@ -145,12 +182,24 @@ export async function runAiGenerateAndLoadWorkflow(
     // result instead of saving and loading a patch they walked away from.
     if (operation.cancelled) return { ok: false };
 
+    const requestText =
+      mode === "refine"
+        ? `${createInput.songName} ${createInput.artistName} ${createInput.instrumentName} ${refineInput.refinementPrompt}`
+        : `${createInput.songName} ${createInput.artistName} ${createInput.instrumentName} ${createInput.additionalInfo}`;
+
+    const safety = applySafety(generated.config, {
+      requestText,
+      character: settings.character ?? "auto",
+      mode: settings.safetyMode ?? "repair",
+    });
+    const safeConfig = safety.config;
+
     const autoTitle = buildAutoTitle(mode, createInput, refineInput);
-    const persisted = await persistGeneratedPatch(autoTitle, generated);
+    const persisted = await persistGeneratedPatch(autoTitle, { ...generated, config: safeConfig });
 
     if (operation.cancelled) return { ok: false };
 
-    const loadResult = await loadGeneratedPatch(generated.config, autoTitle);
+    const loadResult = await loadGeneratedPatch(safeConfig, autoTitle);
     if (loadResult === "failed") {
       return {
         ok: false,
@@ -164,10 +213,13 @@ export async function runAiGenerateAndLoadWorkflow(
     // A durability problem outranks the "loaded" confirmation.
     if (persisted.warning) {
       mg30Store.notify("warning", persisted.warning);
+    } else {
+      notifySafetyOutcome(safety.report, generated.config, autoTitle);
     }
 
     return {
       ok: true,
+      safety: safety.report,
       savedPresets: persisted.savedPresets,
       previousConfigBackup,
       nextBaseConfigJson: mode === "refine" ? persisted.formattedJson : undefined,

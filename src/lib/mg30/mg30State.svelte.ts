@@ -51,8 +51,19 @@ class MG30Store {
   private isConnecting = false;
   private operationSequence = 0;
 
-  notify(kind: ActivityKind, text: string) {
-    this.activity = { kind, text, at: Date.now() };
+  notify(
+    kind: ActivityKind,
+    text: string,
+    options?: { actionLabel?: string; action?: () => void },
+  ) {
+    this.activity = { kind, text, at: Date.now(), ...options };
+  }
+
+  /** Runs the action offered by the current notice, then clears it. */
+  runActivityAction() {
+    const action = this.activity?.action;
+    this.activity = null;
+    action?.();
   }
 
   dismissActivity() {

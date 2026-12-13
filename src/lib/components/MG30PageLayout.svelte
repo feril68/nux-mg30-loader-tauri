@@ -191,6 +191,16 @@
               aria-hidden="true"
             ></span>
             <span class="status-notice-text">{notice.text}</span>
+            {#if notice.actionLabel && notice.action}
+              <button
+                type="button"
+                class="btn btn--small status-notice-cancel"
+                data-testid="notice-action"
+                onclick={() => mg30Store.runActivityAction()}
+              >
+                {notice.actionLabel}
+              </button>
+            {/if}
             {#if mg30Store.activeOperation}
               <button
                 type="button"

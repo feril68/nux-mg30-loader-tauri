@@ -18,9 +18,11 @@
     /** Reads which preset the pedal has open, for the confirmation line. */
     onIdentify: () => Promise<PedalPresetInfo>;
     onSave: (name: string) => Promise<{ program: number; name: string; verified: boolean }>;
+    /** Set when the patch has a tone-safety problem worth warning about. */
+    safetyWarning?: string | null;
   }
 
-  let { defaultName, onClose, onIdentify, onSave }: Props = $props();
+  let { defaultName, onClose, onIdentify, onSave, safetyWarning = null }: Props = $props();
 
   // The default is a starting value by design: typing must not be overwritten.
   // svelte-ignore state_referenced_locally
@@ -102,6 +104,10 @@
     Stores the patch in the preset the pedal currently has open, with the name below ({PRESET_NAME_MAX}
     printable ASCII characters maximum).
   </p>
+
+  {#if safetyWarning}
+    <p class="dialog-warning" data-testid="save-safety-warning">⚠ {safetyWarning}</p>
+  {/if}
 
   {#if phase === "loading"}
     <p class="dialog-result" data-testid="save-target">Reading the pedal…</p>

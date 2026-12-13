@@ -18,6 +18,9 @@ export interface ActivityMessage {
 /** A message plus the moment it was raised, used for auto-expiry. */
 export interface Activity extends ActivityMessage {
   at: number;
+  /** Optional action offered next to the message, e.g. "USE ORIGINAL". */
+  actionLabel?: string;
+  action?: () => void;
 }
 
 /** Info and success messages are transient feedback; problems stay visible. */

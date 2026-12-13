@@ -50,6 +50,7 @@ pub fn run() {
             ai::get_chat_template,
             ai::ollama_generate,
             ai::gemini_generate,
+            ai::deepseek_generate,
             ai::get_chat_reasoning_template,
             presets::preset_library_load,
             presets::preset_library_save,

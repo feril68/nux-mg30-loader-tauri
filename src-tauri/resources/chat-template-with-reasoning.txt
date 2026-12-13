@@ -72,6 +72,25 @@ JSON SCHEMA (follow exact structure, zero comments):
 }
 ```
 
+GAIN STAGING AND NOISE (MANDATORY):
+- DIRT COMES FROM MODELS, NOT FROM OVERLOAD. Distortion is created by fuzz/OD/drive
+  models, amp gain, or the compressor's clipping control - never by stacking amp
+  master, amp level and ir.levelIr until the output clips.
+- Do not stack boosts. Choose ONE drive stage and compensate with EQ cuts rather
+  than more level.
+- Amp `master` + `level` together should stay at or below ~120, and keep `level`
+  at or below 85 unless the amp gain is low.
+- `ir.levelIr` is in dB (-12..12). Keep it between -3 and +3 unless the amp level
+  is at or below 60.
+- A high-gain amp (gain > 60) MUST have a usable noise gate: noiseGate `sens` at
+  least 40 and `decay` at least 20. Never leave noiseGate empty on a high-gain amp.
+- Keep delay `feedback`/`repeat` at or below 45: runaway repeats are an artefact,
+  not tone.
+- Reverb `level` above 50 needs `decay` at or below 70, or the patch turns to mush.
+- Target output: -12 to -6 dBFS. Leave headroom; clipping is not "more punch".
+- If the request asks for lo-fi, crackle, broken or industrial textures, build that
+  character with the fuzz/drive models and compressor clipping, keep the output
+  stage at -12..-6 dBFS, and say so in the reasoning.
 JOB:
 - CREATE NUX MG-30 preset
 - Song: {song name}

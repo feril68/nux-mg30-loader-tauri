@@ -2,7 +2,7 @@
 const SERVICE: &str = "mg30-tone-workbench";
 
 /// Only credentials this app actually owns can be read or written.
-const ALLOWED_ACCOUNTS: [&str; 1] = ["gemini-api-key"];
+const ALLOWED_ACCOUNTS: [&str; 2] = ["gemini-api-key", "deepseek-api-key"];
 
 #[cfg(not(any(windows, target_os = "macos")))]
 const UNSUPPORTED_PLATFORM: &str =
@@ -97,6 +97,7 @@ mod tests {
     #[test]
     fn allows_only_the_accounts_the_app_owns() {
         assert!(is_allowed_account("gemini-api-key"));
+        assert!(is_allowed_account("deepseek-api-key"));
     }
 
     #[test]

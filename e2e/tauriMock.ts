@@ -71,6 +71,7 @@ export async function installTauriMock(page: Page): Promise<void> {
             }
             case "get_chat_reasoning_template":
               return "Tone for {song name} by {artist name}, on {instrument name}. {additional information}";
+            case "deepseek_generate":
             case "ollama_generate":
               return {
                 response: JSON.stringify({
@@ -188,4 +189,59 @@ export async function mockUpdateAvailable(page: Page, version = "9.9.9"): Promis
       return original(command, args);
     };
   }, version);
+}
+
+/**
+ * Makes the AI provider return a patch with a stacked output stage, so the tone
+ * safety path can be exercised. Must be registered after `installTauriMock`.
+ */
+export async function mockHotAiPatch(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const internals = (
+      window as unknown as {
+        __TAURI_INTERNALS__?: {
+          invoke: (command: string, args?: unknown) => Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    if (!internals) return;
+
+    const original = internals.invoke.bind(internals);
+    internals.invoke = async (command: string, args?: unknown) => {
+      if (command !== "ollama_generate") return original(command, args);
+      return {
+        response: JSON.stringify({
+          reorderMode: "fast",
+          chainOrder: [
+            "noiseGate",
+            "compressor",
+            "efx",
+            "amp",
+            "ir",
+            "eq",
+            "mod",
+            "delay",
+            "reverb",
+          ],
+          wah: {},
+          compressor: {
+            name: "studioComp",
+            parameter: { threshold: 20, ratio: 40, gain: 60, release: 40 },
+          },
+          efx: { name: "muffFuzz", parameter: {} },
+          amp: { name: "brit800", parameter: { gain: 80, master: 90, level: 96 } },
+          ir: {
+            cabinetName: "jz120",
+            cabinetParameter: { levelIr: 10, lowCut: 20, highCut: 20000 },
+          },
+          eq: {},
+          noiseGate: {},
+          mod: {},
+          delay: {},
+          reverb: {},
+          additionalInfo: "### Hot patch\\n- **Amp Model**: `brit800`",
+        }),
+      };
+    };
+  });
 }

@@ -28,6 +28,7 @@ import {
   savePatchToCurrentPreset,
 } from "$lib/mg30/devicePresets";
 import { resolveModelSelection } from "$lib/mg30/midiMapping";
+import { analyzePreset, applySafety, describeChanges } from "$lib/ai/presetSafety";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 
 /** Coalescing window for draft writes while the user types or drags. */
@@ -801,6 +802,47 @@ export class JsonLoaderController {
     this.stopDeviceListener = null;
   }
 
+  /** Read-only tone-safety view of the current patch, for the editor chip. */
+  safetyReport = $derived(
+    this.warningState.parsedConfig ? analyzePreset(this.warningState.parsedConfig) : null,
+  );
+
+  get safetyIssues() {
+    return this.safetyReport?.issues ?? [];
+  }
+
+  /** True when applying the repairs would actually change something. */
+  get canApplySafetyFixes() {
+    return this.safetyIssues.some((issue) => issue.severity === "repair");
+  }
+
+  /** One-line warning for the save dialog, or null when the patch looks safe. */
+  get safetySummary(): string | null {
+    const issue = this.safetyIssues.find((entry) => entry.severity === "repair");
+    return issue ? issue.message : null;
+  }
+
+  /** Applies the repairs to the editor document as one undoable step. */
+  applySafetyFixes() {
+    const config = this.warningState.parsedConfig;
+    if (!config) return;
+
+    const { config: repaired, report } = applySafety(config, { mode: "repair" });
+    if (report.changes.length === 0) {
+      mg30Store.notify("info", "Nothing to fix: this patch already leaves headroom.");
+      return;
+    }
+
+    this.setJsonWithHistory(JSON.stringify(repaired, null, 4));
+    if (mg30Store.liveCCEnabled) {
+      void mg30Store.syncConfigToDevice(repaired);
+    }
+    mg30Store.notify(
+      "success",
+      `Applied ${report.changes.length} tone-safety fix${report.changes.length === 1 ? "" : "es"}: ${describeChanges(report.changes)}`,
+    );
+  }
+
   async exportJson() {
     const config = this.warningState.parsedConfig;
     if (!config) return;
@@ -827,6 +869,16 @@ export class JsonLoaderController {
         mg30Store.notify(
           "warning",
           `Imported "${name}" for preview, but the library file could not be written (${report.message}).`,
+        );
+        return;
+      }
+
+      const importedSafety = analyzePreset(config);
+      const repairs = importedSafety.issues.filter((issue) => issue.severity === "repair");
+      if (repairs.length > 0) {
+        mg30Store.notify(
+          "warning",
+          `Imported "${name}", but the patch may not sound right: ${repairs[0].message} Open SAFETY in the patch header to review.`,
         );
         return;
       }

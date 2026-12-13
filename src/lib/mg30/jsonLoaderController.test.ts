@@ -676,4 +676,38 @@ describe("JSON loader controller", () => {
 
     expect(mocks.store.setPedalPresetName).toHaveBeenCalledWith("MK Slap Root");
   });
+  it("reports tone-safety issues and applies the fixes as one step", () => {
+    const controller = new JsonLoaderController();
+    controller.jsonText = JSON.stringify(
+      {
+        ...DEFAULT_MG30_CONFIG,
+        amp: { name: "brit800", parameter: { gain: 80, master: 90, level: 96 } },
+        ir: { cabinetName: "jz120", cabinetParameter: { levelIr: 10 } },
+      },
+      null,
+      4,
+    );
+
+    expect(controller.safetyIssues.length).toBeGreaterThan(0);
+    expect(controller.canApplySafetyFixes).toBe(true);
+    expect(controller.safetySummary).toContain("Output stage overload");
+
+    controller.applySafetyFixes();
+
+    const fixed = JSON.parse(controller.jsonText);
+    expect(fixed.amp.parameter.level).toBeLessThan(96);
+    expect(controller.canUndo).toBe(true);
+    expect(mocks.store.notify).toHaveBeenCalledWith(
+      "success",
+      expect.stringContaining("tone-safety fix"),
+    );
+  });
+
+  it("reports a clean patch as safe", () => {
+    const controller = new JsonLoaderController();
+    controller.jsonText = JSON.stringify(DEFAULT_MG30_CONFIG, null, 4);
+
+    expect(controller.canApplySafetyFixes).toBe(false);
+    expect(controller.safetySummary).toBeNull();
+  });
 });

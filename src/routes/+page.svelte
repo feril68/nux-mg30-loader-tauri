@@ -12,6 +12,7 @@
 
   const ctrl = $state(new JsonLoaderController());
   let isSaveDialogOpen = $state(false);
+  let isSafetyOpen = $state(false);
 
   onMount(() => {
     void ctrl.mount();
@@ -109,6 +110,19 @@
           {/if}
         </div>
         <div class="editor-bar-right">
+          {#if ctrl.safetyReport}
+            <button
+              type="button"
+              class="safety-chip"
+              class:has-issues={ctrl.safetyIssues.length > 0}
+              data-testid="safety-chip"
+              title="Tone safety: output headroom, noise gate and feedback"
+              aria-expanded={isSafetyOpen}
+              onclick={() => (isSafetyOpen = !isSafetyOpen)}
+            >
+              SAFETY {ctrl.safetyIssues.length > 0 ? ctrl.safetyIssues.length : "OK"}
+            </button>
+          {/if}
           <span class="editor-stats num">{editorStats}</span>
           <button
             type="button"
@@ -119,6 +133,53 @@
           </button>
         </div>
       </div>
+
+      {#if isSafetyOpen && ctrl.safetyReport}
+        <div class="safety-panel" data-testid="safety-panel">
+          <div class="safety-panel-head">
+            <span class="eyebrow">Tone safety</span>
+            <span class="safety-character">
+              character: {ctrl.safetyReport.character} · score {ctrl.safetyReport.scoreBefore}/100
+            </span>
+          </div>
+
+          {#if ctrl.safetyIssues.length === 0}
+            <p class="safety-empty">
+              Nothing to flag: the output stage leaves headroom, the gate is usable and feedback is
+              in range.
+            </p>
+          {:else}
+            <ul class="safety-list">
+              {#each ctrl.safetyIssues as issue (issue.code)}
+                <li class="safety-item" class:is-warn={issue.severity === "warn"}>
+                  <span class="safety-tag">{issue.severity === "repair" ? "FIX" : "NOTE"}</span>
+                  <span class="safety-text">{issue.message}</span>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+
+          <div class="safety-actions">
+            {#if ctrl.canApplySafetyFixes}
+              <button
+                type="button"
+                class="btn btn--small btn--primary"
+                data-testid="safety-apply"
+                onclick={() => ctrl.applySafetyFixes()}
+              >
+                APPLY FIXES
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="btn btn--small btn--ghost"
+              onclick={() => (isSafetyOpen = false)}
+            >
+              CLOSE
+            </button>
+          </div>
+        </div>
+      {/if}
       <textarea
         bind:value={ctrl.jsonText}
         spellcheck="false"
@@ -168,6 +229,7 @@
   <SaveToDeviceDialog
     defaultName={presetLibrary.presetNameInput}
     onClose={() => (isSaveDialogOpen = false)}
+    safetyWarning={ctrl.safetySummary}
     onIdentify={() => ctrl.identifyPedalPreset()}
     onSave={(name) => ctrl.saveToPedal(name)}
   />
@@ -283,5 +345,80 @@
   }
   .editor-warning.is-warning {
     color: var(--amber);
+  }
+  .safety-chip {
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-1);
+    background: transparent;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+  }
+  .safety-chip:hover {
+    color: var(--ink-2);
+    border-color: var(--line-strong);
+  }
+  .safety-chip.has-issues {
+    color: var(--amber);
+    border-color: var(--amber-edge);
+  }
+  .safety-panel {
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: var(--panel-lo);
+  }
+  .safety-panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .safety-character {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--ink-3);
+  }
+  .safety-empty {
+    margin: 0 0 8px;
+    font-size: 11px;
+    color: var(--ink-2);
+  }
+  .safety-list {
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .safety-item {
+    display: flex;
+    gap: 8px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--ink-2);
+  }
+  .safety-tag {
+    flex-shrink: 0;
+    min-width: 36px;
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.1em;
+    color: var(--amber);
+  }
+  .safety-item.is-warn .safety-tag {
+    color: var(--ink-3);
+  }
+  .safety-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
   }
 </style>

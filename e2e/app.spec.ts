@@ -651,3 +651,56 @@ test("moves the pedal screen to the block being edited while live CC is on", asy
   await page.locator('[data-chain-block="amp"]').click();
   await expect.poll(focusSlots).toEqual([5, 3]);
 });
+
+test("returns to the JSON loader with the AI patch loaded", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mg30_ai_settings",
+      JSON.stringify({
+        provider: "ollama",
+        geminiApiKey: "",
+        geminiModel: "gemini-2.5-flash",
+        ollamaModel: "mg30-ai",
+      }),
+    );
+    // A draft from an earlier session, exactly like a user who had the app open.
+    localStorage.setItem(
+      "mg30_editor_draft_v1",
+      JSON.stringify({
+        json: JSON.stringify({
+          reorderMode: "fast",
+          chainOrder: ["noiseGate", "amp"],
+          wah: { name: "clyde" },
+          amp: { name: "oldPatch" },
+        }),
+        baseline: "",
+        presetId: "",
+        presetName: "Old session",
+        savedAt: 1,
+      }),
+    );
+  });
+
+  await page.goto("/ai-loader");
+  await expect(page.getByRole("heading", { name: "MG-30 : AI INTEGRATION LOADER" })).toBeVisible();
+  await page.getByLabel("Song Name *").fill("Test Song");
+  await page.getByLabel("Instrument Name *").fill("Guitar");
+  await page.getByRole("button", { name: "GENERATE & LOAD TO DEVICE" }).click();
+  await expect(page).toHaveURL(/\/ai-info$/, { timeout: 20_000 });
+
+  await page
+    .getByRole("navigation", { name: "Sections" })
+    .getByRole("button", { name: "JSON LOADER" })
+    .click();
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  // The editor must hold the generated patch, not the earlier draft.
+  const editor = page.getByTestId("patch-json");
+  await expect
+    .poll(async () => JSON.parse(await editor.inputValue()).wah?.name ?? "none")
+    .toBe("none");
+  // The patch bar follows the generated preset, not the earlier selection.
+  await expect(page.getByTestId("preset-trigger")).toContainText("Test Song");
+  // And the pedal is already running it, so live CC must be on.
+  await expect(page.getByTestId("live-state")).toContainText("LIVE CC ENABLED");
+});

@@ -15,6 +15,9 @@
 
   onMount(() => {
     void ctrl.mount();
+    // Leaving the page must stop its pedal watchdog: a stale document would
+    // otherwise pause live CC after the next page mounts.
+    return () => ctrl.dispose();
   });
 
   $effect(() => {

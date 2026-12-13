@@ -5,6 +5,7 @@ import { mg30Store } from "$lib/mg30/mg30State.svelte";
 import type { SavedPreset } from "$lib/mg30/presetLibrary";
 import { upsertPreset } from "$lib/mg30/presetLibrary";
 import { presetRepository } from "$lib/mg30/presetRepository.svelte";
+import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 
 export interface PersistedGeneratedPatch {
@@ -29,6 +30,16 @@ export async function persistGeneratedPatch(
   const report = await presetRepository.persist(
     upsertPreset(presetRepository.presets, name, generated.config, notes),
   );
+
+  // The generated patch is what the user is working on now, so the patch bar
+  // must show it instead of whatever was selected before the AI loader.
+  const saved = presetRepository.presets.find(
+    (preset) => preset.name.toLowerCase() === name.trim().toLowerCase(),
+  );
+  if (saved) {
+    presetLibrary.selectedPresetId = saved.id;
+    presetLibrary.presetNameInput = saved.name;
+  }
 
   // A freshly generated patch must win over an older editor draft.
   mg30Store.markExternalConfigUpdate();

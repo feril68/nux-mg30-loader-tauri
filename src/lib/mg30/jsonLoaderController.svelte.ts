@@ -94,6 +94,8 @@ export class JsonLoaderController {
   private deviceSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
   private stopDeviceListener: (() => void) | null = null;
   private syncTimer: ReturnType<typeof setInterval> | null = null;
+  private isSavingToPedal = false;
+  private disposed = false;
 
   constructor() {
     if (this.initial.presetName) {
@@ -161,6 +163,7 @@ export class JsonLoaderController {
    * would race the patch being written), and for echoes of our own writes.
    */
   handleDeviceMessage(bytes: number[]) {
+    if (this.disposed) return;
     if (!mg30Store.isConnected || !mg30Store.liveCCEnabled) return;
     if (mg30Store.appState === "loading") return;
 
@@ -197,6 +200,7 @@ export class JsonLoaderController {
    * block models are re-read on a timer and compared against the document.
    */
   async checkPedalSync() {
+    if (this.disposed || this.isSavingToPedal) return;
     if (!mg30Store.isConnected || !mg30Store.liveCCEnabled) return;
     if (mg30Store.appState !== "ready") return;
 
@@ -726,24 +730,55 @@ export class JsonLoaderController {
       throw new Error("Connect the MG-30 to save to it.");
     }
 
-    const result = await savePatchToCurrentPreset({
-      name,
-      onProgress: (message) => mg30Store.notify("info", message),
-    });
+    this.isSavingToPedal = true;
+    try {
+      const result = await savePatchToCurrentPreset({
+        name,
+        onProgress: (message) => mg30Store.notify("info", message),
+      });
 
-    if (result.verified) {
-      mg30Store.notify("success", `Saved "${result.name}" to preset ${result.program}.`);
-      presetLibrary.presetNameInput = result.name;
-      this.setNewPresetBaseline(JSON.stringify(this.warningState.parsedConfig ?? {}, null, 4));
-    } else {
-      mg30Store.notify(
-        "warning",
-        `Wrote "${result.name}" to preset ${result.program}, but reading it back did not match.`,
-      );
+      if (result.verified) {
+        mg30Store.notify("success", `Saved "${result.name}" to preset ${result.program}.`);
+        presetLibrary.presetNameInput = result.name;
+        this.setNewPresetBaseline(JSON.stringify(this.warningState.parsedConfig ?? {}, null, 4));
+      } else {
+        mg30Store.notify(
+          "warning",
+          `Wrote "${result.name}" to preset ${result.program}, but reading it back did not match.`,
+        );
+      }
+
+      return result;
+    } finally {
+      this.isSavingToPedal = false;
+    }
+  }
+
+  /**
+   * Stops everything this controller started. A page left behind must not keep
+   * checking the pedal: its document is stale, and that check would pause live
+   * CC for whatever page mounted next.
+   */
+  dispose() {
+    this.disposed = true;
+
+    if (this.syncTimer !== null) {
+      clearInterval(this.syncTimer);
+      this.syncTimer = null;
+    }
+    if (this.draftTimer !== null) {
+      clearTimeout(this.draftTimer);
+      this.draftTimer = null;
+    }
+    if (this.deviceSnapshotTimer !== null) {
+      clearTimeout(this.deviceSnapshotTimer);
+      this.deviceSnapshotTimer = null;
     }
 
-    return result;
+    this.stopDeviceListener?.();
+    this.stopDeviceListener = null;
   }
+
   async exportJson() {
     const config = this.warningState.parsedConfig;
     if (!config) return;

@@ -649,4 +649,16 @@ describe("JSON loader controller", () => {
 
     expect(mocks.store.liveCCEnabled).toBe(true);
   });
+  it("stops checking the pedal once the page is left", async () => {
+    const { readEditBufferBlockSlots } = await import("$lib/mg30/devicePresets");
+    const controller = new JsonLoaderController();
+    await controller.mount();
+    mocks.store.liveCCEnabled = true;
+    vi.mocked(readEditBufferBlockSlots).mockClear();
+
+    controller.dispose();
+    await controller.checkPedalSync();
+
+    expect(readEditBufferBlockSlots).not.toHaveBeenCalled();
+  });
 });

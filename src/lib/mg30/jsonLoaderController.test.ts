@@ -314,7 +314,7 @@ describe("JSON loader controller", () => {
     await controller.loadToDevice();
 
     expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(DEFAULT_MG30_CONFIG, "My patch", {
-      completionDelayMs: 1500,
+      completionDelayMs: 400,
     });
   });
 
@@ -341,7 +341,7 @@ describe("JSON loader controller", () => {
     expect(mocks.store.loadPresetToDevice).toHaveBeenCalledWith(
       DEFAULT_MG30_CONFIG,
       "Saved preset",
-      { completionDelayMs: 1500 },
+      { completionDelayMs: 400 },
     );
   });
 

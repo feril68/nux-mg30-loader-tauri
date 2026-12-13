@@ -362,7 +362,7 @@ export class JsonLoaderController {
     if (!this.canLoadToDevice || !this.warningState.parsedConfig) return;
     const config = this.warningState.parsedConfig;
     const loaded = await mg30Store.loadPresetToDevice(config, presetLibrary.presetNameInput, {
-      completionDelayMs: 1500,
+      completionDelayMs: 400,
     });
     if (loaded) this.setNewPresetBaseline(JSON.stringify(config, null, 4));
   }
@@ -410,7 +410,7 @@ export class JsonLoaderController {
       return;
     }
     await mg30Store.loadPresetToDevice(selection.config, selection.name, {
-      completionDelayMs: 1500,
+      completionDelayMs: 400,
     });
   }
 

@@ -11,17 +11,29 @@ export type SwapActivationConfig = {
 };
 
 export const MIDI_TIMING = {
-  blockApplyDelayMs: 200,
+  /**
+   * After a model switch, before its knobs. A model change rebuilds the pedal's
+   * edit page, so it needs a little more room than a plain knob write.
+   */
+  blockModelDelayMs: 100,
+  /**
+   * Between knob CCs inside one block. The pedal ignores frames sent less than
+   * ~40 ms apart; 55 ms is the documented floor with a small margin. Raise this
+   * first if a loaded patch shows values that did not take.
+   */
+  blockParamDelayMs: 55,
+  /** After a block is finished, before the next one starts. */
+  blockApplyDelayMs: 80,
   swapPostActivationDelayMs: 120,
   swapActivationSelectDelayMs: 80,
   swapActivationKnobDelayMs: 80,
   swapActivationSyncRepeatDelayMs: 60,
-  bypassStepDelayMs: 90,
-  chainApplyDelayMs: 450,
-  chainStepDelayMs: 220,
-  chainVariantDelayMs: 90,
-  chainPassPauseMs: 250,
-  chainFinalVariantDelayMs: 120,
+  bypassStepDelayMs: 55,
+  chainApplyDelayMs: 150,
+  chainStepDelayMs: 120,
+  chainVariantDelayMs: 60,
+  chainPassPauseMs: 120,
+  chainFinalVariantDelayMs: 60,
   /** The pedal ignores messages sent less than ~40 ms apart. */
   screenFocusMinGapMs: 50,
   /** A repeat of the same block within this window is ignored as a bounce. */

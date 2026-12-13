@@ -146,13 +146,13 @@ export class MG30ConfigLoader {
 
     if (!this.callbacks.isConnected()) return;
     this.callbacks.setBlockModel(block, modelName, modelSourceBlock);
-    await this.callbacks.wait(MIDI_TIMING.blockApplyDelayMs);
+    await this.callbacks.wait(MIDI_TIMING.blockModelDelayMs);
 
     if (!data.parameter) return;
     for (const [param, value] of Object.entries(data.parameter)) {
       if (!this.callbacks.isConnected()) return;
       this.callbacks.setParam(block, modelName, param, value, modelSourceBlock);
-      await this.callbacks.wait(MIDI_TIMING.blockApplyDelayMs);
+      await this.callbacks.wait(MIDI_TIMING.blockParamDelayMs);
     }
   }
 
@@ -161,24 +161,24 @@ export class MG30ConfigLoader {
     if (!name || !this.callbacks.isConnected()) return;
 
     this.callbacks.setBlockModel("ir", name);
-    await this.callbacks.wait(MIDI_TIMING.blockApplyDelayMs);
+    await this.callbacks.wait(MIDI_TIMING.blockModelDelayMs);
 
     if (data.micConfig?.irMicType) {
       if (!this.callbacks.isConnected()) return;
       this.callbacks.setParam("ir", name, "irMicType", data.micConfig.irMicType);
-      await this.callbacks.wait(MIDI_TIMING.blockApplyDelayMs);
+      await this.callbacks.wait(MIDI_TIMING.blockParamDelayMs);
     }
     if (data.micConfig?.irMicPosition) {
       if (!this.callbacks.isConnected()) return;
       this.callbacks.setParam("ir", name, "irMicPosition", data.micConfig.irMicPosition);
-      await this.callbacks.wait(MIDI_TIMING.blockApplyDelayMs);
+      await this.callbacks.wait(MIDI_TIMING.blockParamDelayMs);
     }
 
     if (!data.cabinetParameter) return;
     for (const [param, value] of Object.entries(data.cabinetParameter)) {
       if (!this.callbacks.isConnected()) return;
       this.callbacks.setParam("ir", name, param, value);
-      await this.callbacks.wait(MIDI_TIMING.blockApplyDelayMs);
+      await this.callbacks.wait(MIDI_TIMING.blockParamDelayMs);
     }
   }
 }

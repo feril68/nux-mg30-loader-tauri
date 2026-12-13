@@ -86,6 +86,52 @@ describe("MG30ConfigLoader", () => {
     expect(callbacks.wait).toHaveBeenCalledWith(MIDI_TIMING.blockApplyDelayMs);
   });
 
+  it("waits less between knobs than after a model switch", async () => {
+    const config = createConfig();
+    config.amp = { name: "starlift", parameter: { bass: 40, middle: 50 } };
+
+    await loader.load(config);
+
+    const waits = vi.mocked(callbacks.wait).mock.calls.map(([ms]) => ms);
+    expect(waits).toContain(MIDI_TIMING.blockModelDelayMs);
+    expect(waits).toContain(MIDI_TIMING.blockParamDelayMs);
+    expect(MIDI_TIMING.blockParamDelayMs).toBeLessThan(MIDI_TIMING.blockModelDelayMs);
+  });
+
+  it("keeps a full patch inside the load-time budget", async () => {
+    // A realistic patch: nine blocks, thirty-five knob writes.
+    const config = createConfig();
+    const blocks: EffectBlock[] = [
+      "noiseGate",
+      "compressor",
+      "efx",
+      "amp",
+      "eq",
+      "mod",
+      "delay",
+      "reverb",
+    ];
+    for (const block of blocks) {
+      config[block] = {
+        name: `${block}Model`,
+        parameter: { a: 1, b: 2, c: 3, d: 4 },
+      };
+    }
+    config.ir = {
+      cabinetName: "jz120",
+      micConfig: { irMicType: "u87", irMicPosition: "edge" },
+      cabinetParameter: { lowCut: 80 },
+    };
+
+    await loader.load(config);
+
+    const total = vi.mocked(callbacks.wait).mock.calls.reduce((sum, [ms]) => sum + ms, 0);
+
+    // Guards against a slow default creeping back in: the CC sends alone used to
+    // spend 200 ms each, which put this patch around 8 s of pure waiting.
+    expect(total).toBeLessThan(4000);
+  });
+
   it("applies chain order first when swaps are enabled and skips a duplicate target model", async () => {
     const config = createConfig();
     config.compressor = { isSwap: true, name: "rcBoost" };

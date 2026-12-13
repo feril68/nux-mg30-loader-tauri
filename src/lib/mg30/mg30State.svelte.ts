@@ -225,8 +225,10 @@ class MG30Store {
       return false;
     }
 
-    const postResetDelayMs = options?.postResetDelayMs ?? 600;
-    const completionDelayMs = options?.completionDelayMs ?? 1200;
+    // Short settle after the bypass reset, then a brief pause before live CC
+    // takes over. The patch itself is already on the wire by then.
+    const postResetDelayMs = options?.postResetDelayMs ?? 200;
+    const completionDelayMs = options?.completionDelayMs ?? 400;
     const errorPrefix = options?.errorPrefix ?? MG30_MESSAGES.jsonLoadError;
 
     try {

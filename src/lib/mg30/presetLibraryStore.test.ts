@@ -157,4 +157,39 @@ describe("preset library store", () => {
     expect(result).toEqual({ path: "C:/exports/library.json", count: 1 });
     expect(mocks.exportLibrary).toHaveBeenCalledWith([savedPreset]);
   });
+  it("renames the selected preset instead of creating another one", async () => {
+    presetLibrary.selectPreset(savedPreset.id);
+    presetLibrary.presetNameInput = "Renamed preset";
+
+    const result = await presetLibrary.savePreset(DEFAULT_MG30_CONFIG);
+
+    expect(result).toEqual({ ok: true, name: "Renamed preset" });
+    const written = vi.mocked(mocks.repository.persist).mock.calls.at(-1)?.[0] ?? [];
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ id: savedPreset.id, name: "Renamed preset" });
+    expect(presetLibrary.selectedPresetId).toBe(savedPreset.id);
+  });
+
+  it("creates a preset and selects it when nothing is selected", async () => {
+    presetLibrary.presetNameInput = "Brand new";
+
+    const result = await presetLibrary.savePreset(DEFAULT_MG30_CONFIG);
+
+    expect(result).toEqual({ ok: true, name: "Brand new" });
+    const written = vi.mocked(mocks.repository.persist).mock.calls.at(-1)?.[0] ?? [];
+    expect(written).toHaveLength(2);
+    const created = written.find((preset) => preset.name === "Brand new");
+    expect(created).toBeDefined();
+    expect(presetLibrary.selectedPresetId).toBe(created?.id);
+  });
+
+  it("starts a fresh preset by clearing the selection and the name", () => {
+    presetLibrary.selectPreset(savedPreset.id);
+    presetLibrary.presetNameInput = "Old name";
+
+    presetLibrary.startNewPreset();
+
+    expect(presetLibrary.selectedPresetId).toBe("");
+    expect(presetLibrary.presetNameInput).toBe("");
+  });
 });

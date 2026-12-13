@@ -96,19 +96,39 @@ export class PresetLibraryStore {
     const rawName = this.presetNameInput.trim();
     const name = normalisePresetName(rawName);
 
+    const selected = this.selectedPresetId ? this.findById(this.selectedPresetId) : undefined;
     const clash = rawName ? this.findByName(rawName) : undefined;
+
+    // The name belongs to a different preset: refuse rather than overwrite it.
     if (clash && clash.id !== this.selectedPresetId) {
       return { ok: false, reason: "name-taken", existingName: clash.name };
     }
 
-    if (!clash && this.savedPresets.length >= MAX_LIBRARY_PRESETS) {
+    // Selected presets are revised (a rename keeps the entry); otherwise a new
+    // preset is created, and the room left in the library only matters then.
+    if (!selected && !clash && this.savedPresets.length >= MAX_LIBRARY_PRESETS) {
       return { ok: false, reason: "library-full", limit: MAX_LIBRARY_PRESETS };
     }
 
     this.presetNameInput = name;
-    const report = await presetRepository.persist(upsertPreset(this.savedPresets, name, config));
+    const report = await presetRepository.persist(
+      upsertPreset(this.savedPresets, name, config, undefined, selected?.id),
+    );
+
+    // Follow the save: the patch bar must show the preset that was just written,
+    // whether it was created or renamed.
+    const saved = this.findByName(name);
+    if (saved) {
+      this.selectedPresetId = saved.id;
+    }
 
     return report.ok ? { ok: true, name } : { ok: true, name, warning: report.message };
+  }
+
+  /** Clears the selection so the next SAVE creates a preset instead of revising one. */
+  startNewPreset() {
+    this.selectedPresetId = "";
+    this.presetNameInput = "";
   }
 
   async deletePreset(id: string): Promise<PresetWriteReport> {

@@ -151,4 +151,13 @@ describe("preset library domain", () => {
       }),
     );
   });
+  it("revises a named preset in place, keeping its id across a rename", () => {
+    const presets = [preset("Original")];
+
+    const renamed = upsertPreset(presets, "Renamed", DEFAULT_MG30_CONFIG, undefined, "id-original");
+
+    expect(renamed).toHaveLength(1);
+    expect(renamed[0].id).toBe("id-original");
+    expect(renamed[0].name).toBe("Renamed");
+  });
 });

@@ -31,14 +31,24 @@ export function findPresetByName(presets: SavedPreset[], name: string): SavedPre
  * Adds a preset, or replaces the one that already uses this name (keeping its
  * id so the current selection survives a re-save).
  */
+/**
+ * Adds a preset, or updates an existing one.
+ *
+ * `targetId` names the preset to revise, which is what a rename uses: the entry
+ * keeps its id (and therefore its selection) and only its name changes. Without
+ * a target the name decides, so saving over a name still replaces that preset.
+ */
 export function upsertPreset(
   presets: SavedPreset[],
   name: string,
   config: MG30FullConfig,
   additionalInfo?: string,
+  targetId?: string,
 ): SavedPreset[] {
   const cleanName = normalisePresetName(name);
-  const existing = findPresetByName(presets, cleanName);
+  const existing = targetId
+    ? presets.find((preset) => preset.id === targetId)
+    : findPresetByName(presets, cleanName);
 
   const entry: SavedPreset = {
     id: existing?.id ?? crypto.randomUUID(),

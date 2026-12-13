@@ -19,6 +19,7 @@
     canRedo: boolean;
     canReset: boolean;
     onSelectPreset: (id: string) => void;
+    onNewPreset: () => void;
     onNameInput: (name: string) => void;
     onSave: () => void;
     onDelete: (id: string) => void;
@@ -49,6 +50,7 @@
     canRedo,
     canReset,
     onSelectPreset,
+    onNewPreset,
     onNameInput,
     onSave,
     onDelete,
@@ -64,6 +66,7 @@
   }: Props = $props();
 
   let fileInputRef: HTMLInputElement | null = null;
+  let nameInputRef = $state<HTMLInputElement | null>(null);
   let restoreInputRef = $state<HTMLInputElement | null>(null);
   let dropdownRef: HTMLDivElement | null = null;
   let triggerRef = $state<HTMLButtonElement | null>(null);
@@ -208,6 +211,12 @@
       onImportFile(file);
     }
     input.value = "";
+  }
+
+  function handleNewPreset() {
+    onNewPreset();
+    closeMenu(false);
+    void tick().then(() => nameInputRef?.focus());
   }
 
   function handleRestoreChange(event: Event) {
@@ -387,6 +396,18 @@
           {:else}
             <p class="empty-preset-list">No saved presets yet.</p>
           {/each}
+
+          <button
+            type="button"
+            class="preset-new"
+            data-testid="preset-new"
+            onkeydown={handleMenuKeydown}
+            onclick={handleNewPreset}
+          >
+            <span class="preset-new-plus" aria-hidden="true">+</span>
+            <span class="preset-new-label">New preset</span>
+            <span class="preset-new-hint">name it, then SAVE</span>
+          </button>
         </div>
       {/if}
     </div>
@@ -420,6 +441,7 @@
   <div class="library-tools">
     <input
       bind:value={presetNameInput}
+      bind:this={nameInputRef}
       oninput={(e) => onNameInput((e.target as HTMLInputElement).value)}
       type="text"
       placeholder="Preset name..."
@@ -830,5 +852,41 @@
     .lib-btn--reset {
       margin-left: 0;
     }
+  }
+  .preset-new {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-top: 1px solid var(--line-soft);
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .preset-new:hover,
+  .preset-new:focus-visible {
+    background: rgb(255 255 255 / 4%);
+    color: var(--ink);
+  }
+  .preset-new-plus {
+    width: 18px;
+    text-align: center;
+    font-family: var(--font-mono);
+    color: var(--amber);
+  }
+  .preset-new-label {
+    flex: 1;
+  }
+  .preset-new-hint {
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
   }
 </style>

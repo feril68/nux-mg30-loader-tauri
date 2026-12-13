@@ -606,6 +606,12 @@ export class JsonLoaderController {
     presetLibrary.selectPreset(presetId);
   }
 
+  /** Starts a fresh preset: the next SAVE creates one instead of revising. */
+  startNewPreset() {
+    presetLibrary.startNewPreset();
+    mg30Store.notify("info", "Name the preset, then choose SAVE in the patch bar.");
+  }
+
   /**
    * Opens a block editor (or closes it with `null`). Opening also moves the
    * pedal's display to that block, so the hardware screen shows what is being

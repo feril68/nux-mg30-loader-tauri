@@ -96,8 +96,8 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   await page.getByTestId("preset-trigger").click();
   const presetRow = page.getByTestId("preset-row").filter({ hasText: "Preview test" });
   await expect(presetRow).toBeVisible();
-  await presetRow.click();
-  await expect(page.getByTestId("preset-trigger")).toContainText("Default preset");
+  // Saving selects the preset, so the bar already follows it.
+  await expect(page.getByTestId("preset-trigger")).toContainText("Preview test");
   await presetRow.getByRole("button", { name: "Preview Preview test" }).click();
   await expect(page.getByTestId("preset-trigger")).toContainText("Preview test");
   await expect(page.getByTestId("live-state")).toContainText("PREVIEW");
@@ -353,10 +353,16 @@ test("refuses to overwrite another preset by name", async ({ page }) => {
   await page.getByPlaceholder("Preset name...").fill("Taken name");
   await page.getByRole("button", { name: "SAVE", exact: true }).click();
 
-  // A second, different patch tries to reuse the name while nothing is selected.
+  // Start a second preset, then try to rename it onto the first one's name.
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-new").click();
   await page
     .getByTestId("patch-json")
     .fill(JSON.stringify({ ...offlineConfig, amp: { name: "starlift" } }));
+  await page.getByPlaceholder("Preset name...").fill("Other patch");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await expect(page.getByTestId("preset-trigger")).toContainText("Other patch");
+
   await page.getByPlaceholder("Preset name...").fill("Taken name");
   await page.getByRole("button", { name: "SAVE", exact: true }).click();
 
@@ -717,4 +723,41 @@ test("keeps long app preset names and shows the pedal's own name", async ({ page
 
   // The footer reports the preset the pedal holds, separately from the app name.
   await expect(page.getByTestId("pedal-preset")).toContainText("MG-30");
+});
+
+test("creates a preset from the patch menu and follows it in the bar", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+  await expect(page.getByTestId("preset-trigger")).toContainText("Default preset");
+
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-new").click();
+
+  // A fresh preset starts unnamed, ready to be typed.
+  await expect(page.getByLabel("Preset name")).toHaveValue("");
+  await page.getByLabel("Preset name").fill("Brand new patch");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+
+  // The bar follows the save instead of staying on "Default preset".
+  await expect(page.getByTestId("preset-trigger")).toContainText("Brand new patch");
+});
+
+test("renames the selected preset without creating another one", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-new").click();
+  await page.getByLabel("Preset name").fill("First name");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await expect(page.getByTestId("preset-trigger")).toContainText("First name");
+
+  // Rename it in place.
+  await page.getByLabel("Preset name").fill("Second name");
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await expect(page.getByTestId("preset-trigger")).toContainText("Second name");
+
+  await page.getByTestId("preset-trigger").click();
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Second name" })).toHaveCount(1);
+  await expect(page.getByTestId("preset-row").filter({ hasText: "First name" })).toHaveCount(0);
 });

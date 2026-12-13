@@ -58,6 +58,7 @@
       canRedo={ctrl.canRedo}
       canReset={ctrl.canReset}
       onSelectPreset={(id) => ctrl.selectPreset(id)}
+      onNewPreset={() => ctrl.startNewPreset()}
       onNameInput={(name) => (presetLibrary.presetNameInput = name)}
       onSave={() => void ctrl.saveCurrentPreset()}
       onDelete={(id) => void ctrl.deleteSelectedPreset(id)}

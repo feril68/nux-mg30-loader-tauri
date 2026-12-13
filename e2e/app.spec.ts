@@ -704,3 +704,17 @@ test("returns to the JSON loader with the AI patch loaded", async ({ page }) => 
   // And the pedal is already running it, so live CC must be on.
   await expect(page.getByTestId("live-state")).toContainText("LIVE CC ENABLED");
 });
+
+test("keeps long app preset names and shows the pedal's own name", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "MG-30 : JSON LOADER" })).toBeVisible();
+
+  // App-side names are not limited by the pedal's 16-character field.
+  const longName = "X-Japan Taiji - Miscast (Bass Yamaha TBRX304)";
+  const nameInput = page.getByLabel("Preset name");
+  await nameInput.fill(longName);
+  await expect(nameInput).toHaveValue(longName);
+
+  // The footer reports the preset the pedal holds, separately from the app name.
+  await expect(page.getByTestId("pedal-preset")).toContainText("MG-30");
+});

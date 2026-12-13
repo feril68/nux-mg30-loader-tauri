@@ -32,6 +32,9 @@ class MG30Store {
   liveCCEnabled = $state<boolean>(false);
   isResettingBypass = $state<boolean>(false);
 
+  /** Name of the preset the pedal reports as open, or null when unknown. */
+  pedalPresetName = $state<string | null>(null);
+
   activeConfig = $state<MG30FullConfig | null>(null);
   activePresetName = $state<string>("starlift-clean");
   /** When a patch was pushed in from outside the editor (preset, AI, device). */
@@ -116,9 +119,15 @@ class MG30Store {
     this.connection = connected ? "connected" : "disconnected";
     if (!connected) {
       this.liveCCEnabled = false;
+      this.pedalPresetName = null;
       // A reconnected pedal may be showing a different screen than the editor.
       this.controller.resetBlockFocus();
     }
+  }
+
+  /** Remembers the preset name the pedal reports, for the status line. */
+  setPedalPresetName(name: string | null) {
+    this.pedalPresetName = name && name.trim() ? name.trim() : null;
   }
 
   async init() {

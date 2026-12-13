@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { SavedPreset } from "$lib/mg30/presetLibrary";
-  import { PRESET_NAME_MAX } from "$lib/mg30/core/presetCodec";
 
   interface Props {
     savedPresets: SavedPreset[];
@@ -13,6 +12,8 @@
     disableActions?: boolean;
     disableLoad?: boolean;
     isConnected: boolean;
+    /** Name of the preset the pedal reports as open, if known. */
+    pedalPresetName?: string | null;
     isLiveCCEnabled: boolean;
     canUndo: boolean;
     canRedo: boolean;
@@ -42,6 +43,7 @@
     disableActions = false,
     disableLoad = false,
     isConnected,
+    pedalPresetName = null,
     isLiveCCEnabled,
     canUndo,
     canRedo,
@@ -216,6 +218,11 @@
     }
     input.value = "";
   }
+
+  const pedalNameDiffers = $derived(
+    Boolean(pedalPresetName) &&
+      pedalPresetName!.trim().toLowerCase() !== presetNameInput.trim().toLowerCase(),
+  );
 
   let rowIndex = $derived(savedPresets.map((_, index) => String(index + 1).padStart(2, "0")));
 </script>
@@ -415,7 +422,6 @@
       bind:value={presetNameInput}
       oninput={(e) => onNameInput((e.target as HTMLInputElement).value)}
       type="text"
-      maxlength={PRESET_NAME_MAX}
       placeholder="Preset name..."
       class="ctl lib-input"
       aria-label="Preset name"
@@ -470,6 +476,26 @@
     >
       REVERT
     </button>
+  </div>
+
+  <div class="pedal-line" data-testid="pedal-preset">
+    <span class="pedal-dot" class:is-live={isLiveCCEnabled} aria-hidden="true"></span>
+    <span class="pedal-prefix">MG-30</span>
+    <span class="pedal-sep" aria-hidden="true">·</span>
+    <span
+      class="pedal-name"
+      class:is-divergent={pedalNameDiffers}
+      title="The preset the MG-30 currently has open"
+    >
+      {#if !isConnected}
+        not connected
+      {:else}
+        {pedalPresetName || "preset unknown"}
+      {/if}
+    </span>
+    {#if pedalNameDiffers && isConnected}
+      <span class="pedal-note">differs from the name above</span>
+    {/if}
   </div>
 
   <input
@@ -732,6 +758,55 @@
     flex: 1 1 160px;
     min-width: 110px;
     height: 28px;
+  }
+  .pedal-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    padding: 5px 2px 0;
+    border-top: 1px solid var(--line-soft);
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
+  }
+  .pedal-dot {
+    width: 5px;
+    height: 5px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--ink-3);
+  }
+  .pedal-dot.is-live {
+    background: var(--amber);
+  }
+  .pedal-prefix {
+    flex-shrink: 0;
+    font-size: 8.5px;
+    letter-spacing: 0.14em;
+    color: var(--ink-3);
+  }
+  .pedal-sep {
+    flex-shrink: 0;
+    color: var(--line-strong);
+  }
+  .pedal-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-2);
+  }
+  .pedal-name.is-divergent {
+    color: var(--amber);
+  }
+  .pedal-note {
+    flex-shrink: 0;
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+    color: var(--amber);
+    opacity: 0.85;
   }
   .tool-group {
     display: flex;

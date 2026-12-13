@@ -58,12 +58,26 @@ async function readPart(cmd: number, program: number, part: number): Promise<Par
 }
 
 /**
- * Reads the block-switch slots (0-10) of the patch the pedal has open. Used to
- * check that live CC is still mirroring what the pedal actually holds.
+ * Reads the block-switch slots and the name of the patch the pedal has open.
+ * The slots check that live CC still mirrors the pedal; the name tells the user
+ * which preset the unit is actually on.
  */
+export async function readEditBufferSnapshot(): Promise<{
+  slots: number[];
+  name: string;
+  program: number;
+}> {
+  const { payload, program } = await readPart(CMD_EDIT_BUFFER, EDIT_BUFFER_QUERY_PROGRAM, 0);
+  return {
+    slots: Array.from({ length: BLOCK_SLOT_COUNT }, (_, slot) => readSlot(payload, slot)),
+    name: decodeName(payload),
+    program,
+  };
+}
+
+/** Block-switch slots only; kept for callers that do not need the name. */
 export async function readEditBufferBlockSlots(): Promise<number[]> {
-  const { payload } = await readPart(CMD_EDIT_BUFFER, EDIT_BUFFER_QUERY_PROGRAM, 0);
-  return Array.from({ length: BLOCK_SLOT_COUNT }, (_, slot) => readSlot(payload, slot));
+  return (await readEditBufferSnapshot()).slots;
 }
 
 /** Name of the preset stored in `program`. */

@@ -50,6 +50,7 @@
       disableActions={mg30Store.appState === "loading"}
       disableLoad={!mg30Store.isConnected}
       isConnected={mg30Store.isConnected}
+      pedalPresetName={mg30Store.pedalPresetName}
       isLiveCCEnabled={mg30Store.liveCCEnabled}
       disableSave={!!ctrl.warningState.message}
       disableExport={!!ctrl.warningState.message}

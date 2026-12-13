@@ -24,7 +24,7 @@ import { parseIncomingMessage, resolveDeviceChange } from "$lib/mg30/core/incomi
 import { startDeviceListener } from "$lib/mg30/midiInput";
 import {
   identifyPedalPreset,
-  readEditBufferBlockSlots,
+  readEditBufferSnapshot,
   savePatchToCurrentPreset,
 } from "$lib/mg30/devicePresets";
 import { resolveModelSelection } from "$lib/mg30/midiMapping";
@@ -201,8 +201,16 @@ export class JsonLoaderController {
    */
   async checkPedalSync() {
     if (this.disposed || this.isSavingToPedal) return;
-    if (!mg30Store.isConnected || !mg30Store.liveCCEnabled) return;
+    if (!mg30Store.isConnected) return;
     if (mg30Store.appState !== "ready") return;
+
+    const snapshot = await this.readPedalSnapshot();
+    if (!snapshot) return;
+
+    // The name is useful even when live CC is off: it says what the pedal holds.
+    mg30Store.setPedalPresetName(snapshot.name);
+
+    if (!mg30Store.liveCCEnabled) return;
 
     const config = this.warningState.parsedConfig;
     if (!config) return;
@@ -210,15 +218,18 @@ export class JsonLoaderController {
     // Do not judge the pedal while the app's own writes are still settling.
     if (Date.now() - mg30Store.lastMidiActivityAt < SYNC_QUIET_MS) return;
 
-    const first = await this.readSlotMismatch(config);
+    const first = this.findSlotMismatch(snapshot.slots, config);
     if (!first) return;
 
     // Confirm with a second read: the pedal may have been mid-update when the
     // first one arrived, which would otherwise pause live CC for no reason.
     await new Promise((resolve) => setTimeout(resolve, SYNC_CONFIRM_DELAY_MS));
-    if (!mg30Store.liveCCEnabled) return;
+    if (this.disposed || !mg30Store.liveCCEnabled) return;
 
-    const confirmed = await this.readSlotMismatch(config);
+    const second = await this.readPedalSnapshot();
+    if (!second) return;
+
+    const confirmed = this.findSlotMismatch(second.slots, config);
     if (!confirmed) return;
 
     this.pauseLiveCCForExternalPreset(
@@ -226,17 +237,21 @@ export class JsonLoaderController {
     );
   }
 
-  /** Returns the first block where the pedal contradicts the document. */
-  private async readSlotMismatch(
-    config: MG30FullConfig,
-  ): Promise<{ block: EffectBlock; expectedName: string; actualName: string } | null> {
-    let pedalSlots: number[];
+  /** Reads what the pedal has open and publishes its preset name. */
+  private async readPedalSnapshot(): Promise<{ slots: number[]; name: string } | null> {
     try {
-      pedalSlots = await readEditBufferBlockSlots();
+      return await readEditBufferSnapshot();
     } catch {
-      // A slow or busy pedal is not evidence of a preset change.
+      // A slow or busy pedal is not evidence of anything.
       return null;
     }
+  }
+
+  /** Returns the first block where the pedal contradicts the document. */
+  private findSlotMismatch(
+    pedalSlots: number[],
+    config: MG30FullConfig,
+  ): { block: EffectBlock; expectedName: string; actualName: string } | null {
     if (!Array.isArray(pedalSlots) || pedalSlots.length === 0) return null;
 
     for (const [block, slotValue] of BLOCK_SLOT_ENTRIES) {
@@ -739,7 +754,8 @@ export class JsonLoaderController {
 
       if (result.verified) {
         mg30Store.notify("success", `Saved "${result.name}" to preset ${result.program}.`);
-        presetLibrary.presetNameInput = result.name;
+        // The app keeps its own name; only the pedal copy is renamed.
+        mg30Store.setPedalPresetName(result.name);
         this.setNewPresetBaseline(JSON.stringify(this.warningState.parsedConfig ?? {}, null, 4));
       } else {
         mg30Store.notify(

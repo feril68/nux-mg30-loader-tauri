@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     loadPresetToDevice: vi.fn(),
     syncConfigToDevice: vi.fn(),
     focusBlockOnDevice: vi.fn(),
+    setPedalPresetName: vi.fn(),
   },
   deviceHandler: null as ((bytes: number[]) => void) | null,
   loadGeneratedJsonOutput: vi.fn(() => ""),
@@ -38,7 +39,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("$lib/mg30/mg30State.svelte", () => ({ mg30Store: mocks.store }));
 vi.mock("$lib/mg30/devicePresets", () => ({
   identifyPedalPreset: vi.fn(),
-  readEditBufferBlockSlots: vi.fn(async () => []),
+  readEditBufferSnapshot: vi.fn(async () => ({ slots: [], name: "", program: 0 })),
   savePatchToCurrentPreset: vi.fn(),
 }));
 vi.mock("$lib/mg30/midiInput", () => ({
@@ -590,7 +591,7 @@ describe("JSON loader controller", () => {
     expect(mocks.store.setBlockModel).toHaveBeenCalledWith("amp", "starlift", "amp", true);
   });
   it("turns live CC off when the pedal no longer holds the edited patch", async () => {
-    const { readEditBufferBlockSlots } = await import("$lib/mg30/devicePresets");
+    const { readEditBufferSnapshot } = await import("$lib/mg30/devicePresets");
     const controller = new JsonLoaderController();
     const ampModel = Object.keys(MODEL_BASE_DICT.amp)[0];
     controller.jsonText = JSON.stringify(
@@ -604,7 +605,7 @@ describe("JSON loader controller", () => {
     // The pedal reports a different amp model than the one in the editor.
     const slots = new Array<number>(11).fill(0);
     slots[CC_MAPPING_DICT.select.amp] = 9;
-    vi.mocked(readEditBufferBlockSlots).mockResolvedValue(slots);
+    vi.mocked(readEditBufferSnapshot).mockResolvedValue({ slots, name: "", program: 7 });
 
     await controller.checkPedalSync();
 
@@ -616,7 +617,7 @@ describe("JSON loader controller", () => {
   });
 
   it("keeps live CC on while the pedal still matches the editor", async () => {
-    const { readEditBufferBlockSlots } = await import("$lib/mg30/devicePresets");
+    const { readEditBufferSnapshot } = await import("$lib/mg30/devicePresets");
     const controller = new JsonLoaderController();
     const ampModel = Object.keys(MODEL_BASE_DICT.amp)[0];
     controller.jsonText = JSON.stringify(
@@ -643,22 +644,36 @@ describe("JSON loader controller", () => {
       );
       if (expected) slots[slot] = expected.value;
     }
-    vi.mocked(readEditBufferBlockSlots).mockResolvedValue(slots);
+    vi.mocked(readEditBufferSnapshot).mockResolvedValue({ slots, name: "", program: 7 });
 
     await controller.checkPedalSync();
 
     expect(mocks.store.liveCCEnabled).toBe(true);
   });
   it("stops checking the pedal once the page is left", async () => {
-    const { readEditBufferBlockSlots } = await import("$lib/mg30/devicePresets");
+    const { readEditBufferSnapshot } = await import("$lib/mg30/devicePresets");
     const controller = new JsonLoaderController();
     await controller.mount();
     mocks.store.liveCCEnabled = true;
-    vi.mocked(readEditBufferBlockSlots).mockClear();
+    vi.mocked(readEditBufferSnapshot).mockClear();
 
     controller.dispose();
     await controller.checkPedalSync();
 
-    expect(readEditBufferBlockSlots).not.toHaveBeenCalled();
+    expect(readEditBufferSnapshot).not.toHaveBeenCalled();
+  });
+  it("publishes the preset name the pedal reports", async () => {
+    const { readEditBufferSnapshot } = await import("$lib/mg30/devicePresets");
+    const controller = new JsonLoaderController();
+    await controller.mount();
+    vi.mocked(readEditBufferSnapshot).mockResolvedValue({
+      slots: new Array(11).fill(0),
+      name: "MK Slap Root",
+      program: 114,
+    });
+
+    await controller.checkPedalSync();
+
+    expect(mocks.store.setPedalPresetName).toHaveBeenCalledWith("MK Slap Root");
   });
 });

@@ -25,6 +25,7 @@ vi.mock("$lib/mg30/presetTransfer", async (importOriginal) => {
 import {
   identifyPedalPreset,
   readEditBufferBlockSlots,
+  readEditBufferSnapshot,
   savePatchToCurrentPreset,
 } from "$lib/mg30/devicePresets";
 
@@ -196,5 +197,15 @@ describe("device presets", () => {
     );
 
     await expect(readEditBufferBlockSlots()).resolves.toEqual([65, 3, 5, 12, 1, 1, 2, 1, 2, 6, 65]);
+  });
+  it("reads the pedal's name along with its block slots", async () => {
+    transfer.requestPresetReply.mockImplementation(async (request: number[]) =>
+      replyFor(request[4], CAPTURED_PROGRAM, request[7], CAPTURED_EDIT_BUFFER),
+    );
+
+    await expect(readEditBufferSnapshot()).resolves.toMatchObject({
+      name: CAPTURED_PRESET_NAME,
+      program: CAPTURED_PROGRAM,
+    });
   });
 });

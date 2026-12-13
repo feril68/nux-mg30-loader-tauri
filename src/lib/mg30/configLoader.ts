@@ -69,7 +69,8 @@ export class MG30ConfigLoader {
       } else {
         await this.handleStandard(block, data);
       }
-      await this.callbacks.wait(MIDI_TIMING.blockApplyDelayMs);
+      // No extra gap between blocks: the last knob write already spaced the
+      // messages beyond the pedal's ~40 ms floor.
     }
 
     if (!hasSwapBlocks) {

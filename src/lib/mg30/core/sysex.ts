@@ -15,15 +15,13 @@ export const MIDI_TIMING = {
    * After a model switch, before its knobs. A model change rebuilds the pedal's
    * edit page, so it needs a little more room than a plain knob write.
    */
-  blockModelDelayMs: 100,
+  blockModelDelayMs: 70,
   /**
    * Between knob CCs inside one block. The pedal ignores frames sent less than
    * ~40 ms apart; 55 ms is the documented floor with a small margin. Raise this
    * first if a loaded patch shows values that did not take.
    */
   blockParamDelayMs: 55,
-  /** After a block is finished, before the next one starts. */
-  blockApplyDelayMs: 80,
   swapPostActivationDelayMs: 120,
   swapActivationSelectDelayMs: 80,
   swapActivationKnobDelayMs: 80,

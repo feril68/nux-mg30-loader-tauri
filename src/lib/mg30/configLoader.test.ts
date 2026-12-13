@@ -83,7 +83,9 @@ describe("MG30ConfigLoader", () => {
       ]),
     );
     expect(events.at(-1)).toBe("chain");
-    expect(callbacks.wait).toHaveBeenCalledWith(MIDI_TIMING.blockApplyDelayMs);
+    // No wait may exceed the model settle: the per-block gap is gone.
+    const waits = vi.mocked(callbacks.wait).mock.calls.map(([ms]) => ms);
+    expect(Math.max(...waits)).toBeLessThanOrEqual(MIDI_TIMING.blockModelDelayMs);
   });
 
   it("waits less between knobs than after a model switch", async () => {

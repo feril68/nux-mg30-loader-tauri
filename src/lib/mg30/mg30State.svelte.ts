@@ -39,6 +39,11 @@ class MG30Store {
 
   isConnected = $derived(this.connection === "connected");
 
+  /** Timestamp of the last write to the pedal (0 when nothing was sent yet). */
+  get lastMidiActivityAt(): number {
+    return this.controller.lastSendAt;
+  }
+
   private controller = new MG30Controller();
   private isConnecting = false;
   private operationSequence = 0;

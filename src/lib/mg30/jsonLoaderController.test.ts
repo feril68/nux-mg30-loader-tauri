@@ -498,7 +498,7 @@ describe("JSON loader controller", () => {
     expect(mocks.store.liveCCEnabled).toBe(false);
     expect(mocks.store.notify).toHaveBeenCalledWith(
       "warning",
-      expect.stringContaining("different preset"),
+      expect.stringContaining("no longer matches"),
     );
     // The editor keeps the patch the user was working on.
     expect(JSON.parse(controller.jsonText).amp.name).toBe("starlift");
@@ -611,7 +611,7 @@ describe("JSON loader controller", () => {
     expect(mocks.store.liveCCEnabled).toBe(false);
     expect(mocks.store.notify).toHaveBeenCalledWith(
       "warning",
-      expect.stringContaining("different preset"),
+      expect.stringContaining("no longer matches"),
     );
   });
 

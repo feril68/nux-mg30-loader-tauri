@@ -11,7 +11,7 @@ import {
   saveGeneratedJsonOutput,
 } from "$lib/ai/storage";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
-import { CC_MAPPING_DICT } from "$lib/mg30/constants";
+import { BLOCK_LABELS, CC_MAPPING_DICT, MODEL_BASE_DICT } from "$lib/mg30/constants";
 import { createJsonHistory } from "$lib/mg30/jsonHistory.svelte";
 import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
 import { loadEditorDraft, saveEditorDraft, type EditorDraft } from "$lib/mg30/draftStorage";
@@ -36,8 +36,25 @@ const DRAFT_WRITE_DELAY_MS = 250;
 /** How often live CC checks that the pedal still holds the edited patch. */
 const SYNC_CHECK_INTERVAL_MS = 2500;
 
+/** The pedal is not judged this soon after the app itself sent something. */
+const SYNC_QUIET_MS = 1200;
+
+/** A suspected mismatch is re-read after this pause before acting on it. */
+const SYNC_CONFIRM_DELAY_MS = 350;
+
 /** Block key to its switch CC slot, for comparing against the pedal. */
 const BLOCK_SLOT_ENTRIES = Object.entries(CC_MAPPING_DICT.select) as Array<[EffectBlock, number]>;
+
+/** Human-readable model name for a raw block-switch slot value. */
+function describeSlotValue(block: EffectBlock, value: number): string {
+  const index = (value & 0x3f) - 1;
+  const names =
+    block === "ir"
+      ? Object.keys(MODEL_BASE_DICT.ir.irCabinet)
+      : Object.keys((MODEL_BASE_DICT[block] as Record<string, unknown>) ?? {});
+  const name = names[index] ?? `model ${index + 1}`;
+  return value >= 0x40 ? `${name} (bypassed)` : name;
+}
 
 /** A burst of pedal edits becomes one undo step once the stream goes quiet. */
 const DEVICE_SNAPSHOT_DELAY_MS = 500;
@@ -186,14 +203,37 @@ export class JsonLoaderController {
     const config = this.warningState.parsedConfig;
     if (!config) return;
 
+    // Do not judge the pedal while the app's own writes are still settling.
+    if (Date.now() - mg30Store.lastMidiActivityAt < SYNC_QUIET_MS) return;
+
+    const first = await this.readSlotMismatch(config);
+    if (!first) return;
+
+    // Confirm with a second read: the pedal may have been mid-update when the
+    // first one arrived, which would otherwise pause live CC for no reason.
+    await new Promise((resolve) => setTimeout(resolve, SYNC_CONFIRM_DELAY_MS));
+    if (!mg30Store.liveCCEnabled) return;
+
+    const confirmed = await this.readSlotMismatch(config);
+    if (!confirmed) return;
+
+    this.pauseLiveCCForExternalPreset(
+      `${BLOCK_LABELS[confirmed.block]} is "${confirmed.actualName}" on the pedal but "${confirmed.expectedName}" in the editor`,
+    );
+  }
+
+  /** Returns the first block where the pedal contradicts the document. */
+  private async readSlotMismatch(
+    config: MG30FullConfig,
+  ): Promise<{ block: EffectBlock; expectedName: string; actualName: string } | null> {
     let pedalSlots: number[];
     try {
       pedalSlots = await readEditBufferBlockSlots();
     } catch {
       // A slow or busy pedal is not evidence of a preset change.
-      return;
+      return null;
     }
-    if (!Array.isArray(pedalSlots) || pedalSlots.length === 0) return;
+    if (!Array.isArray(pedalSlots) || pedalSlots.length === 0) return null;
 
     for (const [block, slotValue] of BLOCK_SLOT_ENTRIES) {
       const modelName = getBlockModelName(block, config[block]);
@@ -208,11 +248,17 @@ export class JsonLoaderController {
       );
       if (!expected) continue;
 
-      if ((pedalSlots[slotValue] ?? 0) !== expected.value) {
-        this.pauseLiveCCForExternalPreset();
-        return;
+      const actual = pedalSlots[slotValue] ?? 0;
+      if (actual !== expected.value) {
+        return {
+          block,
+          expectedName: modelName,
+          actualName: describeSlotValue(block, actual),
+        };
       }
     }
+
+    return null;
   }
 
   private startSyncWatchdog() {
@@ -220,11 +266,12 @@ export class JsonLoaderController {
     this.syncTimer = setInterval(() => void this.checkPedalSync(), SYNC_CHECK_INTERVAL_MS);
   }
 
-  private pauseLiveCCForExternalPreset() {
+  private pauseLiveCCForExternalPreset(detail?: string) {
     mg30Store.liveCCEnabled = false;
     mg30Store.notify(
       "warning",
-      "The MG-30 loaded a different preset, so live CC was paused. Use LOAD TO DEVICE to take over again.",
+      "The MG-30 no longer matches this patch, so live CC was paused. Use LOAD TO DEVICE to take over again." +
+        (detail ? ` (${detail})` : ""),
     );
   }
 

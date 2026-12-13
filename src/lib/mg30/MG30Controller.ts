@@ -56,6 +56,11 @@ export class MG30Controller {
     return this.engine.isConnected;
   }
 
+  /** Timestamp of the last write to the pedal, exposed for the sync check. */
+  get lastSendAt(): number {
+    return this.engine.lastSendAt;
+  }
+
   private wait(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }

@@ -20,6 +20,9 @@ export class MG30Engine {
   private selectedOutput: string | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
 
+  /** When the app last wrote to the pedal, so checks can wait for quiet. */
+  lastSendAt = 0;
+
   get isConnected(): boolean {
     return this.nativeConnected;
   }
@@ -77,12 +80,14 @@ export class MG30Engine {
       // Live knob traffic is best-effort: a lost message only means one step was
       // skipped, and a dropped pedal is noticed by the connection poll instead.
       recordOutboundCc(cc, clampedValue);
+      this.lastSendAt = Date.now();
       void api.midi.send([0xb0, cc, clampedValue]).catch(() => undefined);
     }
   }
 
   async sendSysEx(data: number[]): Promise<void> {
     if (this.nativeConnected) {
+      this.lastSendAt = Date.now();
       await withTimeout(api.midi.send(data), MIDI_WRITE_TIMEOUT_MS, WRITE_TIMEOUT_MESSAGE);
     }
   }

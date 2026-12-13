@@ -44,6 +44,23 @@ export function mutateMG30Config(
   return draft;
 }
 
+/**
+ * Bypassing keeps the model and its parameters: the pedal encodes bypass as the
+ * same block-switch CC with bit 6 set, so the model must stay known.
+ */
+export function applyBypassToggleToConfig(
+  currentConfig: MG30FullConfig,
+  block: EffectBlock,
+  nextBypass: boolean,
+): MG30FullConfig | null {
+  return mutateMG30Config(currentConfig, (draft) => {
+    draft[block] = {
+      ...(draft[block] ?? {}),
+      bypass: nextBypass,
+    };
+  });
+}
+
 export function applySwapToggleToConfig(
   currentConfig: MG30FullConfig,
   block: EffectBlock,
@@ -119,6 +136,8 @@ export function applyBlockModelChangeToConfig(
         draft.ir = {};
         return;
       }
+      // Rebuilt from scratch, so a stale `bypass` flag is dropped: choosing a
+      // model turns the block back on, OFF is the bypass toggle.
       draft.ir = {
         cabinetName: newModel,
         cabinetParameter: draft.ir?.cabinetParameter ?? {

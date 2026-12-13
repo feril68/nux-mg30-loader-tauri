@@ -1,9 +1,24 @@
-use midir::{MidiInput, MidiOutput, MidiOutputConnection};
+use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use serde::Serialize;
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
-pub struct MidiState(pub Mutex<Option<MidiOutputConnection>>);
+/// Event name the webview subscribes to for device -> host traffic.
+pub const MIDI_IN_EVENT: &str = "mg30-midi-in";
+
+pub struct MidiState {
+    pub output: Mutex<Option<MidiOutputConnection>>,
+    pub input: Mutex<Option<MidiInputConnection<()>>>,
+}
+
+impl Default for MidiState {
+    fn default() -> Self {
+        Self {
+            output: Mutex::new(None),
+            input: Mutex::new(None),
+        }
+    }
+}
 
 /// A port belongs to the pedal when its name contains the target, ignoring case.
 fn matches_target(port_name: &str, target: &str) -> bool {
@@ -43,13 +58,56 @@ pub fn midi_list() -> Result<NativeMidiConnectResult, String> {
     })
 }
 
+/// Opens the pedal's input, forwarding every received message to the webview.
+/// The device reports its state as CCs, which is what makes the editor follow
+/// changes made on the unit itself.
+fn connect_input(
+    target_name: &str,
+    app: &AppHandle,
+) -> Result<Option<MidiInputConnection<()>>, String> {
+    let midi_in = MidiInput::new("mg30-in-connect").map_err(|e| e.to_string())?;
+
+    let port = midi_in.ports().into_iter().find(|port| {
+        midi_in
+            .port_name(port)
+            .map(|name| matches_target(&name, target_name))
+            .unwrap_or(false)
+    });
+
+    let Some(port) = port else {
+        return Ok(None);
+    };
+
+    let app_handle = app.clone();
+    let connection = midi_in
+        .connect(
+            &port,
+            "mg30-in",
+            move |_timestamp, message, _| {
+                let _ = app_handle.emit(MIDI_IN_EVENT, message.to_vec());
+            },
+            (),
+        )
+        .map_err(|e| e.to_string())?;
+
+    Ok(Some(connection))
+}
+
 #[tauri::command]
 pub fn midi_connect(
     target_name: String,
+    app: AppHandle,
     state: State<MidiState>,
 ) -> Result<NativeMidiConnectResult, String> {
-    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
-    *guard = None; // Release existing port lock first
+    // Release both ports first so a reconnect starts from a clean slate.
+    {
+        let mut out_guard = state.output.lock().map_err(|e| e.to_string())?;
+        *out_guard = None;
+    }
+    {
+        let mut in_guard = state.input.lock().map_err(|e| e.to_string())?;
+        *in_guard = None;
+    }
 
     let list = midi_list()?;
     let midi_out = MidiOutput::new("mg30-connect").map_err(|e| e.to_string())?;
@@ -60,7 +118,17 @@ pub fn midi_connect(
                 let conn = midi_out
                     .connect(&port, "mg30-port")
                     .map_err(|e| e.to_string())?;
-                *guard = Some(conn);
+                let input = connect_input(&target_name, &app)?;
+
+                {
+                    let mut out_guard = state.output.lock().map_err(|e| e.to_string())?;
+                    *out_guard = Some(conn);
+                }
+                {
+                    let mut in_guard = state.input.lock().map_err(|e| e.to_string())?;
+                    *in_guard = input;
+                }
+
                 return Ok(NativeMidiConnectResult {
                     connected: true,
                     selected_output: Some(name),
@@ -74,7 +142,7 @@ pub fn midi_connect(
 
 #[tauri::command]
 pub fn midi_send(data: Vec<u8>, state: State<MidiState>) -> Result<(), String> {
-    let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+    let mut guard = state.output.lock().map_err(|e| e.to_string())?;
     if let Some(conn) = guard.as_mut() {
         conn.send(&data).map_err(|e| e.to_string())?;
         Ok(())
@@ -82,6 +150,7 @@ pub fn midi_send(data: Vec<u8>, state: State<MidiState>) -> Result<(), String> {
         Err("MIDI output not connected".into())
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,5 +172,10 @@ mod tests {
     fn never_matches_an_empty_target() {
         assert!(!matches_target("NUX MG-30", ""));
         assert!(!matches_target("NUX MG-30", "   "));
+    }
+
+    #[test]
+    fn exposes_the_event_name_the_webview_listens_for() {
+        assert_eq!(MIDI_IN_EVENT, "mg30-midi-in");
     }
 }

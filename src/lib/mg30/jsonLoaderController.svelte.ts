@@ -18,9 +18,16 @@ import { evaluateEditorJson } from "$lib/mg30/editor/editorJson";
 import { findSingleParamChange } from "$lib/mg30/editor/paramDiff";
 import { getModelSourceBlock } from "$lib/mg30/swap";
 import { BlockEditorController } from "$lib/mg30/editor/blockEditorController.svelte";
+import { isRecentEcho } from "$lib/mg30/core/echoGuard";
+import { parseIncomingMessage, resolveDeviceChange } from "$lib/mg30/core/incomingCc";
+import { startDeviceListener } from "$lib/mg30/midiInput";
+import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 
 /** Coalescing window for draft writes while the user types or drags. */
 const DRAFT_WRITE_DELAY_MS = 250;
+
+/** A burst of pedal edits becomes one undo step once the stream goes quiet. */
+const DEVICE_SNAPSHOT_DELAY_MS = 500;
 
 /**
  * Page controller for the JSON loader.
@@ -54,6 +61,8 @@ export class JsonLoaderController {
   private lastPersistedPresetId: string | null = this.initial.presetId;
   private pendingDraft: Omit<EditorDraft, "savedAt"> | null = null;
   private draftTimer: ReturnType<typeof setTimeout> | null = null;
+  private deviceSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopDeviceListener: (() => void) | null = null;
 
   constructor() {
     if (this.initial.presetName) {
@@ -100,6 +109,78 @@ export class JsonLoaderController {
     if (this.initial.presetId && presetLibrary.findById(this.initial.presetId)) {
       presetLibrary.selectedPresetId = this.initial.presetId;
     }
+
+    await this.listenToDevice();
+  }
+
+  /** Follows changes made on the pedal itself (see `handleDeviceMessage`). */
+  private async listenToDevice() {
+    if (this.stopDeviceListener) return;
+
+    this.stopDeviceListener = await startDeviceListener((bytes) => this.handleDeviceMessage(bytes));
+  }
+
+  /**
+   * The pedal reports its state as CCs. Applying them keeps the editor honest
+   * when the user turns a knob or changes a model on the unit.
+   *
+   * Ignored on purpose: while live CC is off (the pedal is not mirroring this
+   * document, so its state must not overwrite it), during a load (its replies
+   * would race the patch being written), and for echoes of our own writes.
+   */
+  handleDeviceMessage(bytes: number[]) {
+    if (!mg30Store.isConnected || !mg30Store.liveCCEnabled) return;
+    if (mg30Store.appState === "loading") return;
+
+    const event = parseIncomingMessage(bytes);
+
+    if (!event || event.kind !== "cc") return;
+    if (isRecentEcho(event.cc, event.value)) return;
+
+    const change = resolveDeviceChange(event.cc, event.value, this.warningState.parsedConfig);
+
+    if (change) this.applyDeviceChange(change);
+  }
+
+  private applyDeviceChange(change: ReturnType<typeof resolveDeviceChange>) {
+    const config = this.warningState.parsedConfig;
+    if (!change || !config) return;
+
+    const next: MG30FullConfig = structuredClone(config);
+
+    if (change.kind === "focus") {
+      // Same block the pedal is showing, without echoing the focus back to it.
+      this.selectBlock(change.block, "device");
+      return;
+    }
+
+    if (change.kind === "model") {
+      next[change.block] = {
+        ...(next[change.block] ?? {}),
+        name: change.modelName,
+        bypass: change.bypassed,
+      };
+    } else if (change.kind === "param") {
+      const block = next[change.block] ?? {};
+      block.parameter = { ...(block.parameter ?? {}), [change.param]: change.value };
+      next[change.block] = block;
+    } else {
+      const ir = next.ir ?? {};
+      ir.micConfig = { ...(ir.micConfig ?? {}), [change.param]: change.value };
+      next.ir = ir;
+    }
+
+    this.history.value = JSON.stringify(next, null, 4);
+    this.persistDraft();
+    this.scheduleDeviceSnapshot();
+  }
+
+  private scheduleDeviceSnapshot() {
+    if (this.deviceSnapshotTimer) clearTimeout(this.deviceSnapshotTimer);
+    this.deviceSnapshotTimer = setTimeout(() => {
+      this.deviceSnapshotTimer = null;
+      this.commitManualTextareaSnapshot();
+    }, DEVICE_SNAPSHOT_DELAY_MS);
   }
 
   /**
@@ -376,11 +457,12 @@ export class JsonLoaderController {
   /**
    * Opens a block editor (or closes it with `null`). Opening also moves the
    * pedal's display to that block, so the hardware screen shows what is being
-   * edited while live CC is on.
+   * edited while live CC is on. A focus reported *by* the pedal must not be
+   * echoed straight back to it.
    */
-  selectBlock(block: EffectBlock | null) {
+  selectBlock(block: EffectBlock | null, source: "user" | "device" = "user") {
     this.selectedBlock = block;
-    if (block) {
+    if (block && source === "user") {
       mg30Store.focusBlockOnDevice(block);
     }
   }

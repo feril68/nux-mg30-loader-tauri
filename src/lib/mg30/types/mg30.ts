@@ -9,6 +9,8 @@ export interface ParameterMap {
 export interface MG30BlockConfig {
   name?: string;
   isSwap?: boolean;
+  /** True when the block is bypassed on the pedal; the model is kept. */
+  bypass?: boolean;
   parameter?: Record<string, number>;
   cabinetName?: string;
   micConfig?: {

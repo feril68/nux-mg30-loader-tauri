@@ -81,6 +81,7 @@
         onClose={() => ctrl.selectBlock(null)}
         onModelChange={(block, model) => ctrl.blocks.changeBlockModel(block, model)}
         onSwapToggle={(block, nextSwap) => ctrl.blocks.toggleSwap(block, nextSwap)}
+        onBypassToggle={(block, nextBypass) => ctrl.blocks.toggleBypass(block, nextBypass)}
         onIrMicChange={(field, value) => ctrl.blocks.changeIrMic(field, value)}
         onSliderInput={(block, key, val) => ctrl.blocks.changeBlockParam(block, key, val, false)}
         onSliderCommit={() => ctrl.blocks.commitSliderHistory()}

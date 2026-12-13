@@ -21,6 +21,7 @@ describe("BlockEditorDrawer", () => {
 
     const onModelChange = vi.fn();
     const onSwapToggle = vi.fn();
+    const onBypassToggle = vi.fn();
     const onSliderInput = vi.fn();
     const onSliderCommit = vi.fn();
     const config: MG30FullConfig = {
@@ -40,6 +41,7 @@ describe("BlockEditorDrawer", () => {
         onClose: vi.fn(),
         onModelChange,
         onSwapToggle,
+        onBypassToggle,
         onIrMicChange: vi.fn(),
         onSliderInput,
         onSliderCommit,
@@ -60,6 +62,10 @@ describe("BlockEditorDrawer", () => {
     swapToggle.checked = true;
     swapToggle.dispatchEvent(new Event("change", { bubbles: true }));
     expect(onSwapToggle).toHaveBeenCalledWith("compressor", true);
+
+    const bypassButton = target.querySelector('[data-testid="block-bypass-toggle"]') as HTMLElement;
+    bypassButton.click();
+    expect(onBypassToggle).toHaveBeenCalledWith("compressor", true);
 
     const firstSlider = target.querySelector('input[type="range"]') as HTMLInputElement;
     firstSlider.value = "73";
@@ -90,6 +96,7 @@ describe("BlockEditorDrawer", () => {
         onClose: vi.fn(),
         onModelChange: vi.fn(),
         onSwapToggle: vi.fn(),
+        onBypassToggle: vi.fn(),
         onIrMicChange,
         onSliderInput: vi.fn(),
         onSliderCommit: vi.fn(),
@@ -121,6 +128,7 @@ describe("BlockEditorDrawer", () => {
         onClose: vi.fn(),
         onModelChange: vi.fn(),
         onSwapToggle: vi.fn(),
+        onBypassToggle: vi.fn(),
         onIrMicChange: vi.fn(),
         onSliderInput: vi.fn(),
         onSliderCommit: vi.fn(),
@@ -130,5 +138,30 @@ describe("BlockEditorDrawer", () => {
 
     expect(target.textContent).toContain("Block bypassed or has no adjustable knobs.");
     expect(target.querySelectorAll('input[type="range"]')).toHaveLength(0);
+  });
+  it("offers only real models once a block has one", () => {
+    target = document.createElement("div");
+    document.body.append(target);
+    const component = mount(BlockEditorDrawer, {
+      target,
+      props: {
+        block: "compressor",
+        config: { compressor: { name: "kComp", parameter: { sustain: 50 } } },
+        isConnected: true,
+        isLiveCCEnabled: true,
+        onClose: vi.fn(),
+        onModelChange: vi.fn(),
+        onSwapToggle: vi.fn(),
+        onBypassToggle: vi.fn(),
+        onIrMicChange: vi.fn(),
+        onSliderInput: vi.fn(),
+        onSliderCommit: vi.fn(),
+      },
+    });
+    cleanup = () => unmount(component);
+
+    // No "clear the model" choice: OFF is the bypass toggle, which keeps it.
+    expect(target.querySelectorAll('select option[value=""]')).toHaveLength(0);
+    expect(target.querySelector('[data-testid="block-bypass-toggle"]')?.textContent).toBe("ACTIVE");
   });
 });

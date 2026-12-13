@@ -5,7 +5,6 @@ mod presets;
 mod secrets;
 
 use midi::MidiState;
-use std::sync::Mutex;
 
 use std::fs;
 use tauri::Manager;
@@ -43,7 +42,7 @@ pub fn run() {
         // Registered even without an endpoint configured: the in-app check then
         // reports that updates are not configured instead of failing silently.
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(MidiState(Mutex::new(None)))
+        .manage(MidiState::default())
         .invoke_handler(tauri::generate_handler![
             midi::midi_list,
             midi::midi_connect,

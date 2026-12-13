@@ -114,7 +114,7 @@ describe("MG-30 application state", () => {
 
     mg30Store.setBlockModel("amp", "starlift");
     mg30Store.setBlockParam("amp", "starlift", "bass", 60);
-    expect(mocks.controller.setBlockModel).toHaveBeenCalledWith("amp", "starlift", "amp");
+    expect(mocks.controller.setBlockModel).toHaveBeenCalledWith("amp", "starlift", "amp", false);
     expect(mocks.controller.setParam).toHaveBeenCalledWith("amp", "starlift", "bass", 60, "amp");
   });
 

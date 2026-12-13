@@ -46,6 +46,7 @@ export function resolveModelSelection(
   block: EffectBlock,
   modelName: string,
   modelSourceBlock: EffectBlock,
+  bypassed = false,
 ): MidiCommand | null {
   if (!MODEL_BASE_DICT[modelSourceBlock]) return null;
 
@@ -55,7 +56,8 @@ export function resolveModelSelection(
 
   return {
     cc,
-    value: resolveModelSelectValue(block, modelSourceBlock, modelIndex),
+    // Bit 6 marks the block as bypassed; the low bits stay the model number.
+    value: resolveModelSelectValue(block, modelSourceBlock, modelIndex) + (bypassed ? 0x40 : 0),
   };
 }
 

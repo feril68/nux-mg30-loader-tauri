@@ -72,6 +72,10 @@ export function getMG30ValidationIssues(parsed: unknown): string[] {
       issues.push(`${key}.isSwap must be a boolean`);
     }
 
+    if ("bypass" in block && typeof block.bypass !== "boolean") {
+      issues.push(`${key}.bypass must be a boolean`);
+    }
+
     if ("is_swap" in block && typeof block.is_swap !== "boolean") {
       issues.push(`${key}.is_swap must be a boolean`);
     }

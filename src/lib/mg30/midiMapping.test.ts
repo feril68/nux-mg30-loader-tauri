@@ -38,4 +38,13 @@ describe("MIDI model and parameter mapping", () => {
     });
     expect(resolveParameterChange("amp", "starlift", "bass", 50, "ir")).toBeNull();
   });
+  it("sets bit 6 when the block is bypassed", () => {
+    const on = resolveModelSelection("amp", "starlift", "amp");
+    const bypassed = resolveModelSelection("amp", "starlift", "amp", true);
+
+    expect(on).not.toBeNull();
+    expect(bypassed).not.toBeNull();
+    expect(bypassed!.cc).toBe(on!.cc);
+    expect(bypassed!.value).toBe(on!.value + 0x40);
+  });
 });

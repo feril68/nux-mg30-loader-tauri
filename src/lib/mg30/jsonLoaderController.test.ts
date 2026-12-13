@@ -3,6 +3,7 @@ import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
 import { JsonLoaderController } from "$lib/mg30/jsonLoaderController.svelte";
 import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
 import { presetRepository } from "$lib/mg30/presetRepository.svelte";
+import { CC_MAPPING_DICT, MODEL_BASE_DICT } from "$lib/mg30/constants";
 import type { EditorDraft } from "$lib/mg30/draftStorage";
 
 const mocks = vi.hoisted(() => ({
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     syncConfigToDevice: vi.fn(),
     focusBlockOnDevice: vi.fn(),
   },
+  deviceHandler: null as ((bytes: number[]) => void) | null,
   loadGeneratedJsonOutput: vi.fn(() => ""),
   saveAdditionalInfo: vi.fn(),
   saveGeneratedJsonOutput: vi.fn(),
@@ -30,6 +32,14 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("$lib/mg30/mg30State.svelte", () => ({ mg30Store: mocks.store }));
+vi.mock("$lib/mg30/midiInput", () => ({
+  startDeviceListener: vi.fn(async (handler: (bytes: number[]) => void) => {
+    mocks.deviceHandler = handler;
+    return () => {
+      mocks.deviceHandler = null;
+    };
+  }),
+}));
 vi.mock("$lib/ai/storage", () => ({
   loadGeneratedJsonOutput: mocks.loadGeneratedJsonOutput,
   saveAdditionalInfo: mocks.saveAdditionalInfo,
@@ -441,5 +451,108 @@ describe("JSON loader controller", () => {
 
     expect(controller.selectedBlock).toBeNull();
     expect(mocks.store.focusBlockOnDevice).not.toHaveBeenCalled();
+  });
+
+  it("follows a knob turned on the pedal while live CC is on", async () => {
+    const controller = new JsonLoaderController();
+    controller.jsonText = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, amp: { name: "starlift", parameter: { bass: 40 } } },
+      null,
+      4,
+    );
+    await controller.mount();
+
+    // Writing the editor text turns live CC off; a device load turns it back on.
+    mocks.store.liveCCEnabled = true;
+
+    expect(mocks.deviceHandler).toBeTypeOf("function");
+    const bassCc = (CC_MAPPING_DICT.knob.amp as Record<number, number>)[1];
+    mocks.deviceHandler!([0xb0, bassCc, 77]);
+
+    console.log("DEBUG amp:", JSON.stringify(JSON.parse(controller.jsonText).amp));
+    expect(JSON.parse(controller.jsonText).amp.parameter.bass).toBe(77);
+  });
+
+  it("follows a model change made on the pedal", async () => {
+    const controller = new JsonLoaderController();
+    controller.jsonText = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, amp: { name: "starlift" } },
+      null,
+      4,
+    );
+    await controller.mount();
+    mocks.store.liveCCEnabled = true;
+
+    mocks.deviceHandler!([0xb0, CC_MAPPING_DICT.select.amp, 1]);
+
+    const firstModel = Object.keys(MODEL_BASE_DICT.amp)[0];
+    expect(JSON.parse(controller.jsonText).amp.name).toBe(firstModel);
+  });
+
+  it("ignores pedal traffic when live CC is off or a load is running", async () => {
+    const controller = new JsonLoaderController();
+    controller.jsonText = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, amp: { name: "starlift", parameter: { bass: 40 } } },
+      null,
+      4,
+    );
+    await controller.mount();
+    mocks.store.liveCCEnabled = true;
+    const bassCc = (CC_MAPPING_DICT.knob.amp as Record<number, number>)[1];
+
+    mocks.store.liveCCEnabled = false;
+    mocks.deviceHandler!([0xb0, bassCc, 77]);
+    expect(JSON.parse(controller.jsonText).amp.parameter.bass).toBe(40);
+
+    mocks.store.liveCCEnabled = true;
+    mocks.store.appState = "loading";
+    mocks.deviceHandler!([0xb0, bassCc, 77]);
+    expect(JSON.parse(controller.jsonText).amp.parameter.bass).toBe(40);
+
+    mocks.store.appState = "ready";
+    mocks.deviceHandler!([0xb0, bassCc, 77]);
+    expect(JSON.parse(controller.jsonText).amp.parameter.bass).toBe(77);
+  });
+  it("applies a bypass made on the pedal", async () => {
+    const controller = new JsonLoaderController();
+    controller.jsonText = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, efx: { name: "phaser", parameter: {} } },
+      null,
+      4,
+    );
+    await controller.mount();
+    mocks.store.liveCCEnabled = true;
+
+    const efxModel = Object.keys(MODEL_BASE_DICT.efx)[0];
+    mocks.deviceHandler!([0xb0, CC_MAPPING_DICT.select.efx, 1 | 0x40]);
+
+    const efx = JSON.parse(controller.jsonText).efx;
+    expect(efx.bypass).toBe(true);
+    expect(efx.name).toBe(efxModel);
+  });
+
+  it("follows the screen the pedal was paged to", async () => {
+    const controller = new JsonLoaderController();
+    await controller.mount();
+    mocks.store.liveCCEnabled = true;
+
+    mocks.deviceHandler!([0xb0, 78, CC_MAPPING_DICT.select.noiseGate]);
+
+    expect(controller.selectedBlock).toBe("noiseGate");
+    // A focus from the pedal must not be echoed straight back to it.
+    expect(mocks.store.focusBlockOnDevice).not.toHaveBeenCalled();
+  });
+  it("sends the bypass bit when a block is switched off", () => {
+    const controller = new JsonLoaderController();
+    controller.jsonText = JSON.stringify(
+      { ...DEFAULT_MG30_CONFIG, amp: { name: "starlift", parameter: {} } },
+      null,
+      4,
+    );
+
+    controller.blocks.toggleBypass("amp", true);
+
+    expect(JSON.parse(controller.jsonText).amp.bypass).toBe(true);
+    expect(mocks.store.setBlockModel).toHaveBeenCalledWith("amp", "starlift", "amp", true);
   });
 });

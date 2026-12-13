@@ -18,6 +18,7 @@
     onClose: () => void;
     onModelChange: (block: EffectBlock, newModel: string) => void;
     onSwapToggle: (block: EffectBlock, nextSwap: boolean) => void;
+    onBypassToggle: (block: EffectBlock, nextBypass: boolean) => void;
     onIrMicChange: (field: "irMicType" | "irMicPosition", value: string) => void;
     onSliderInput: (block: EffectBlock, paramKey: string, rawValue: number) => void;
     onSliderCommit: () => void;
@@ -31,6 +32,7 @@
     onClose,
     onModelChange,
     onSwapToggle,
+    onBypassToggle,
     onIrMicChange,
     onSliderInput,
     onSliderCommit,
@@ -89,7 +91,9 @@
         value={currentModel}
         onchange={(e) => onModelChange(block, (e.target as HTMLSelectElement).value)}
       >
-        <option value="">BYPASSED (OFF)</option>
+        {#if !currentModel}
+          <option value="" disabled>— pick a model —</option>
+        {/if}
         {#each models as m (m)}
           <option value={m}>{m}</option>
         {/each}
@@ -108,6 +112,19 @@
           <span>SWAP {swapTarget ? `(${BLOCK_LABELS[swapTarget]})` : ""}</span>
         </label>
       {/if}
+
+      <button
+        type="button"
+        class="bypass-toggle"
+        class:is-bypassed={Boolean(blockCfg?.bypass)}
+        aria-pressed={Boolean(blockCfg?.bypass)}
+        title="Bypass this block on the pedal"
+        disabled={!currentModel}
+        data-testid="block-bypass-toggle"
+        onclick={() => onBypassToggle(block, !blockCfg?.bypass)}
+      >
+        {blockCfg?.bypass ? "BYPASSED" : "ACTIVE"}
+      </button>
 
       {#if block === "ir" && irCabinetHasMic(currentModel)}
         <select
@@ -286,6 +303,36 @@
   .swap-toggle:hover {
     color: var(--ink-2);
     border-color: var(--line-strong);
+  }
+  .bypass-toggle {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-1);
+    background: var(--panel-lo);
+    color: var(--ink-2);
+    font-family: var(--font-ui);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition:
+      color 0.12s ease,
+      border-color 0.12s ease,
+      background 0.12s ease;
+  }
+  .bypass-toggle:hover:enabled {
+    color: var(--ink);
+    border-color: var(--line-strong);
+  }
+  .bypass-toggle.is-bypassed {
+    color: var(--amber);
+    border-color: var(--amber-edge);
+    background: var(--amber-soft, rgba(229, 160, 60, 0.08));
+  }
+  .bypass-toggle:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
   .swap-toggle input[type="checkbox"] {
     appearance: none;

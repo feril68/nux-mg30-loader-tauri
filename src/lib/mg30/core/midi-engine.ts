@@ -1,6 +1,7 @@
 // src/lib/mg30/core/midi-engine.ts (Clean Rust-only version)
 import { api } from "../../api";
 import { withTimeout } from "$lib/utils/withTimeout";
+import { recordOutboundCc } from "./echoGuard";
 
 /**
  * A stalled bridge must not leave a load spinning forever. The write deadline is
@@ -75,6 +76,7 @@ export class MG30Engine {
     if (this.nativeConnected) {
       // Live knob traffic is best-effort: a lost message only means one step was
       // skipped, and a dropped pedal is noticed by the connection poll instead.
+      recordOutboundCc(cc, clampedValue);
       void api.midi.send([0xb0, cc, clampedValue]).catch(() => undefined);
     }
   }

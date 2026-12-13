@@ -29,9 +29,10 @@
     const cfg = parsedConfig?.[block];
     const model = getBlockModelName(block, cfg);
     if (!cfg) return { model: "OFF", active: false, swapped: false };
+    const bypassed = cfg.bypass === true;
     return {
-      model: model || "OFF",
-      active: Boolean(model),
+      model: bypassed ? "OFF" : model || "OFF",
+      active: Boolean(model) && !bypassed,
       swapped: block === "ir" ? false : Boolean(cfg.isSwap),
     };
   }

@@ -153,6 +153,12 @@ page.
    being changed instead of whatever screen it was left on. It only changes the
    display: no model, knob or sound is touched. Below ~50 ms the pedal drops
    messages, so rapid block switching is coalesced into the last selection.
+6. The app also **listens** to the pedal: while live CC is on, turning a knob or
+   changing a model on the unit updates the editor to match. The pedal reports
+   its state as CCs, so no extra protocol is involved. Log-scaled cut parameters
+   are mapped back approximately, since several values share one knob position.
+   Editing the JSON text turns live CC off by design, which also pauses this
+   mirroring until a patch is loaded to the device again.
 
 The application sends MIDI control-change and SysEx messages. Browser tests
 mock these messages; a final device smoke test is still needed to verify the
@@ -211,6 +217,11 @@ effect block objects: `wah`, `compressor`, `efx`, `amp`, `ir`, `eq`,
 movable blocks (all except `wah`). Each block must be an object; unused blocks
 can be empty objects. Model and parameter names are case-sensitive and must
 match the MG-30 dictionaries used by the app.
+
+A block is switched off on the pedal with `"bypass": true`, which keeps its
+`name` and parameters (the pedal encodes this as the model number plus 64). An
+empty object means the block was never configured, which the editor shows as
+`OFF`; selecting a model clears the `bypass` flag again.
 
 The following is a valid minimal structure:
 

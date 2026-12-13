@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MG30_CONFIG } from "$lib/mg30/constants/defaults";
 import {
+  applyBypassToggleToConfig,
   applyBlockModelChangeToConfig,
   applyBlockParamChangeToConfig,
   applyChainReorderToConfig,
@@ -90,5 +91,24 @@ describe("MG-30 config mutations", () => {
         compressor: { ...DEFAULT_MG30_CONFIG.compressor, isSwap: true },
       }),
     ).toBe("stable");
+  });
+  it("toggles bypass without dropping the model or its values", () => {
+    const config = { amp: { name: "starlift", parameter: { bass: 40 } } };
+
+    const bypassed = applyBypassToggleToConfig(config, "amp", true);
+
+    expect(bypassed?.amp).toEqual({
+      name: "starlift",
+      parameter: { bass: 40 },
+      bypass: true,
+    });
+  });
+  it("clears a bypass flag when a model is chosen", () => {
+    const config = { efx: { name: "phaser", bypass: true, parameter: { rate: 40 } } };
+
+    const next = applyBlockModelChangeToConfig(config, "efx", "phaser", "efx");
+
+    expect(next.efx).not.toHaveProperty("bypass");
+    expect(next.efx?.name).toBe("phaser");
   });
 });

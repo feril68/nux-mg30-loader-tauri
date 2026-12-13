@@ -178,9 +178,14 @@ class MG30Store {
     }
   }
 
-  setBlockModel(block: EffectBlock, modelName: string, modelSourceBlock: EffectBlock = block) {
+  setBlockModel(
+    block: EffectBlock,
+    modelName: string,
+    modelSourceBlock: EffectBlock = block,
+    bypassed = false,
+  ) {
     if (!this.isConnected || !this.liveCCEnabled) return;
-    this.controller.setBlockModel(block, modelName, modelSourceBlock);
+    this.controller.setBlockModel(block, modelName, modelSourceBlock, bypassed);
   }
 
   setBlockParam(

@@ -24,7 +24,12 @@ const PROCESSING_ORDER: EffectBlock[] = [
 export interface ConfigLoaderCallbacks {
   isConnected(): boolean;
   wait(ms: number): Promise<void>;
-  setBlockModel(block: EffectBlock, modelName: string, modelSourceBlock?: EffectBlock): void;
+  setBlockModel(
+    block: EffectBlock,
+    modelName: string,
+    modelSourceBlock?: EffectBlock,
+    bypassed?: boolean,
+  ): void;
   setParam(
     block: EffectBlock,
     model: string,
@@ -146,7 +151,7 @@ export class MG30ConfigLoader {
     }
 
     if (!this.callbacks.isConnected()) return;
-    this.callbacks.setBlockModel(block, modelName, modelSourceBlock);
+    this.callbacks.setBlockModel(block, modelName, modelSourceBlock, data.bypass === true);
     await this.callbacks.wait(MIDI_TIMING.blockModelDelayMs);
 
     if (!data.parameter) return;
@@ -161,7 +166,7 @@ export class MG30ConfigLoader {
     const name = data.cabinetName;
     if (!name || !this.callbacks.isConnected()) return;
 
-    this.callbacks.setBlockModel("ir", name);
+    this.callbacks.setBlockModel("ir", name, "ir", data.bypass === true);
     await this.callbacks.wait(MIDI_TIMING.blockModelDelayMs);
 
     if (data.micConfig?.irMicType) {

@@ -77,8 +77,9 @@ export class MG30Controller {
     block: EffectBlock,
     modelName: string,
     modelSourceBlock: EffectBlock = block,
+    bypassed = false,
   ): void {
-    const command = resolveModelSelection(block, modelName, modelSourceBlock);
+    const command = resolveModelSelection(block, modelName, modelSourceBlock, bypassed);
     if (!command) return;
 
     this.engine.sendCC(command.cc, command.value);

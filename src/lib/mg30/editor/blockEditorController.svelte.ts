@@ -1,6 +1,7 @@
 import type { EffectBlock, MG30FullConfig } from "$lib/mg30/types/mg30";
 import {
   applyBlockModelChangeToConfig,
+  applyBypassToggleToConfig,
   applyBlockParamChangeToConfig,
   applyChainReorderToConfig,
   applyIrMicChangeToConfig,
@@ -45,6 +46,24 @@ export class BlockEditorController {
     if (!config) return;
     const nextConfig = applySwapToggleToConfig(config, block, nextSwap);
     if (nextConfig) this.host.commitConfig(nextConfig);
+  }
+
+  /** Turns a block on/off on the pedal; the model and its values are kept. */
+  toggleBypass(block: EffectBlock, nextBypass: boolean) {
+    const config = this.host.currentConfig();
+    if (!config) return;
+
+    const currentBlockCfg = config[block];
+    const nextConfig = applyBypassToggleToConfig(config, block, nextBypass);
+    if (!nextConfig) return;
+
+    this.host.commitConfig(nextConfig);
+
+    const modelName = getBlockModelName(block, currentBlockCfg);
+    if (!modelName) return;
+
+    const sourceBlock = getModelSourceBlock(block, currentBlockCfg);
+    mg30Store.setBlockModel(block, modelName, sourceBlock, nextBypass);
   }
 
   changeBlockModel(block: EffectBlock, newModel: string) {

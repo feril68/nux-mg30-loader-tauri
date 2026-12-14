@@ -22,13 +22,16 @@ export async function persistGeneratedPatch(
   generated: GeneratedAiPayload,
 ): Promise<PersistedGeneratedPatch> {
   const notes = generated.additionalInfo?.trim() || "No additionalInfo was provided by AI.";
-  const formattedJson = JSON.stringify({ ...generated.config, additionalInfo: notes }, null, 2);
+  // The patch definition stays pure: notes live beside the preset, not inside
+  // the JSON that is pasted or sent to the editor.
+  const formattedJson = JSON.stringify(generated.config, null, 2);
 
   saveAdditionalInfo(notes);
   saveGeneratedJsonOutput(formattedJson);
+  mg30Store.setActiveAdditionalInfo(notes);
 
   const report = await presetRepository.persist(
-    upsertPreset(presetRepository.presets, name, generated.config, notes),
+    upsertPreset(presetRepository.presets, name, generated.config, { additionalInfo: notes }),
   );
 
   // The generated patch is what the user is working on now, so the patch bar

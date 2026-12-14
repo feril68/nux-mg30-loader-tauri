@@ -147,7 +147,8 @@ export function detectCharacter(
 }
 
 function clone(config: MG30FullConfig): MG30FullConfig {
-  return structuredClone(config);
+  // JSON round-trip: patches may arrive as Svelte proxies.
+  return JSON.parse(JSON.stringify(config)) as MG30FullConfig;
 }
 
 function writeParam(

@@ -14,6 +14,8 @@ export interface EditorDraft {
   baseline: string;
   presetId: string;
   presetName: string;
+  /** Markdown notes kept beside the patch, never inside its JSON. */
+  notes?: string;
   savedAt: number;
 }
 
@@ -38,6 +40,7 @@ export function loadEditorDraft(): EditorDraft | null {
           : parsed.json,
       presetId: typeof parsed.presetId === "string" ? parsed.presetId : "",
       presetName: typeof parsed.presetName === "string" ? parsed.presetName : "",
+      notes: typeof parsed.notes === "string" ? parsed.notes : "",
       savedAt: typeof parsed.savedAt === "number" ? parsed.savedAt : 0,
     };
   } catch {

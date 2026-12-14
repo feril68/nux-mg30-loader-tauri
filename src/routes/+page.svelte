@@ -9,10 +9,56 @@
   import { mg30Store } from "$lib/mg30/mg30State.svelte";
   import { presetLibrary } from "$lib/mg30/presetLibraryStore.svelte";
   import { JsonLoaderController } from "$lib/mg30/jsonLoaderController.svelte";
+  import PresetNameDialog from "$lib/components/PresetNameDialog.svelte";
+  import { renderMarkdown } from "$lib/ai/renderMarkdown";
+  import type { PresetMeta } from "$lib/mg30/presetLibrary";
 
   const ctrl = $state(new JsonLoaderController());
   let isSaveDialogOpen = $state(false);
   let isSafetyOpen = $state(false);
+  let isNameDialogOpen = $state(false);
+  let nameDialogMode = $state<"save" | "rename">("save");
+  let renameTargetId = $state("");
+  let nameDialogInitial = $state("");
+  let editorTab = $state<"patch" | "notes">("patch");
+  let isNotesEditing = $state(false);
+
+  const renderedNotes = $derived(ctrl.notes ? renderMarkdown(ctrl.notes) : "");
+
+  function requestSavePreset() {
+    if (!ctrl.needsNameSetup) {
+      void ctrl.saveCurrentPreset();
+      return;
+    }
+    nameDialogMode = "save";
+    renameTargetId = "";
+    nameDialogInitial = presetLibrary.presetNameInput;
+    isNameDialogOpen = true;
+  }
+
+  function requestRenamePreset(id: string) {
+    const preset = presetLibrary.savedPresets.find((entry) => entry.id === id);
+    if (!preset) return;
+    nameDialogMode = "rename";
+    renameTargetId = id;
+    nameDialogInitial = preset.name;
+    isNameDialogOpen = true;
+  }
+
+  async function confirmPresetName(meta: PresetMeta) {
+    isNameDialogOpen = false;
+    if (nameDialogMode === "save") {
+      await ctrl.saveCurrentPreset(meta);
+      return;
+    }
+
+    const result = await presetLibrary.renamePreset(renameTargetId, meta);
+    if (!result.ok) {
+      mg30Store.notify("warning", `A preset called "${result.existingName}" already exists`);
+      return;
+    }
+    mg30Store.notify("success", `Renamed to "${result.name}"`);
+  }
 
   onMount(() => {
     void ctrl.mount();
@@ -60,8 +106,9 @@
       canReset={ctrl.canReset}
       onSelectPreset={(id) => ctrl.selectPreset(id)}
       onNewPreset={() => ctrl.startNewPreset()}
+      onRenamePreset={requestRenamePreset}
       onNameInput={(name) => (presetLibrary.presetNameInput = name)}
-      onSave={() => void ctrl.saveCurrentPreset()}
+      onSave={requestSavePreset}
       onDelete={(id) => void ctrl.deleteSelectedPreset(id)}
       onPreview={() => ctrl.previewSelectedPreset()}
       onLoad={() => void ctrl.loadSelectedPreset()}
@@ -98,7 +145,30 @@
     <div class="editor-container">
       <div class="editor-bar">
         <div class="editor-bar-left">
-          <span class="eyebrow">Patch definition</span>
+          <div class="editor-tabs" role="tablist" aria-label="Editor sections">
+            <button
+              type="button"
+              role="tab"
+              class="editor-tab"
+              class:is-active={editorTab === "patch"}
+              aria-selected={editorTab === "patch"}
+              data-testid="tab-patch"
+              onclick={() => (editorTab = "patch")}
+            >
+              PATCH
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="editor-tab"
+              class:is-active={editorTab === "notes"}
+              aria-selected={editorTab === "notes"}
+              data-testid="tab-notes"
+              onclick={() => (editorTab = "notes")}
+            >
+              NOTES
+            </button>
+          </div>
           {#if ctrl.isModifiedFromBaseline}
             <span
               class="dirty-flag"
@@ -180,18 +250,53 @@
           </div>
         </div>
       {/if}
-      <textarea
-        bind:value={ctrl.jsonText}
-        spellcheck="false"
-        class="json-area"
-        data-testid="patch-json"
-        onpaste={(e) => ctrl.handlePaste(e)}
-        onblur={() => {
-          ctrl.tryFormatEditorJson();
-          ctrl.flushDraft();
-        }}
-        onkeydown={(e) => ctrl.handleEditorKeydown(e)}
-        aria-label="Patch JSON"></textarea>
+      {#if editorTab === "patch"}
+        <textarea
+          bind:value={ctrl.jsonText}
+          spellcheck="false"
+          class="json-area"
+          data-testid="patch-json"
+          onpaste={(e) => ctrl.handlePaste(e)}
+          onblur={() => {
+            ctrl.tryFormatEditorJson();
+            ctrl.flushDraft();
+          }}
+          onkeydown={(e) => ctrl.handleEditorKeydown(e)}
+          aria-label="Patch JSON"></textarea>
+      {:else}
+        <div class="notes-panel" data-testid="notes-panel">
+          <div class="notes-head">
+            <span class="eyebrow">Additional info (markdown)</span>
+            <button
+              type="button"
+              class="btn btn--small btn--ghost"
+              data-testid="notes-edit-toggle"
+              onclick={() => (isNotesEditing = !isNotesEditing)}
+            >
+              {isNotesEditing ? "PREVIEW" : "EDIT"}
+            </button>
+          </div>
+          {#if isNotesEditing}
+            <textarea
+              class="json-area notes-area"
+              data-testid="notes-textarea"
+              spellcheck="false"
+              placeholder="Notes for this patch: how it was made, what to tweak, playing tips..."
+              bind:value={ctrl.notes}
+              onblur={() => ctrl.flushDraft()}
+              aria-label="Patch notes in markdown"></textarea>
+          {:else if renderedNotes}
+            <!-- sanitised by DOMPurify in renderMarkdown -->
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            <div class="notes-view" data-testid="notes-view">{@html renderedNotes}</div>
+          {:else}
+            <p class="notes-empty" data-testid="notes-empty">
+              No notes for this patch. Choose EDIT to write some: markdown is supported, and the
+              notes are saved with the preset but never inside the patch JSON.
+            </p>
+          {/if}
+        </div>
+      {/if}
       <div class="editor-meta">
         <div
           class="editor-warning"
@@ -224,6 +329,16 @@
     />
   {/snippet}
 </MG30PageLayout>
+
+{#if isNameDialogOpen}
+  <PresetNameDialog
+    title={nameDialogMode === "save" ? "Name this preset" : "Rename preset"}
+    initialName={nameDialogInitial}
+    confirmLabel={nameDialogMode === "save" ? "SAVE" : "RENAME"}
+    onCancel={() => (isNameDialogOpen = false)}
+    onConfirm={confirmPresetName}
+  />
+{/if}
 
 {#if isSaveDialogOpen}
   <SaveToDeviceDialog
@@ -420,5 +535,92 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
+  }
+  .editor-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .editor-tab {
+    height: 22px;
+    padding: 0 9px;
+    border: 1px solid transparent;
+    border-radius: var(--r-1);
+    background: transparent;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+  }
+  .editor-tab:hover {
+    color: var(--ink-2);
+  }
+  .editor-tab.is-active {
+    color: var(--ink);
+    border-color: var(--line-strong);
+    background: rgb(255 255 255 / 4%);
+  }
+  .notes-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--r-2);
+    background: var(--panel-lo);
+    overflow: hidden;
+  }
+  .notes-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .notes-area {
+    flex: 1;
+    min-height: 220px;
+    border: 0;
+    border-radius: 0;
+  }
+  .notes-view {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+  .notes-view :global(h1),
+  .notes-view :global(h2),
+  .notes-view :global(h3) {
+    margin: 14px 0 6px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .notes-view :global(ul) {
+    margin: 6px 0;
+    padding-left: 18px;
+  }
+  .notes-view :global(code) {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--amber);
+  }
+  .notes-view :global(a) {
+    color: var(--amber);
+  }
+  .notes-empty {
+    margin: 0;
+    padding: 14px;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--ink-3);
   }
 </style>

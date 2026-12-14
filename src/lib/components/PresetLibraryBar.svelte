@@ -1,6 +1,19 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import type { SavedPreset } from "$lib/mg30/presetLibrary";
+  import {
+    type PresetGroupMode,
+    type PresetSortMode,
+    type SavedPreset,
+    type SortDirection,
+    PRESET_GROUP_LABELS,
+    PRESET_SORT_LABELS,
+    defaultSortDirection,
+    filterPresets,
+    groupPresets,
+    parsePresetName,
+    presetFacets,
+    sortPresets,
+  } from "$lib/mg30/presetLibrary";
 
   interface Props {
     savedPresets: SavedPreset[];
@@ -20,6 +33,7 @@
     canReset: boolean;
     onSelectPreset: (id: string) => void;
     onNewPreset: () => void;
+    onRenamePreset: (id: string) => void;
     onNameInput: (name: string) => void;
     onSave: () => void;
     onDelete: (id: string) => void;
@@ -51,6 +65,7 @@
     canReset,
     onSelectPreset,
     onNewPreset,
+    onRenamePreset,
     onNameInput,
     onSave,
     onDelete,
@@ -67,6 +82,37 @@
 
   let fileInputRef: HTMLInputElement | null = null;
   let nameInputRef = $state<HTMLInputElement | null>(null);
+  let searchQuery = $state("");
+  let sortMode = $state<PresetSortMode>("recent");
+  let groupMode = $state<PresetGroupMode>("none");
+  let sortDirection = $state<SortDirection>("desc");
+  let artistFilter = $state("");
+  let instrumentFilter = $state("");
+  let modelFilter = $state("");
+
+  const facets = $derived(presetFacets(savedPresets));
+  const activeFilters = $derived({
+    artist: artistFilter,
+    instrument: instrumentFilter,
+    aiModel: modelFilter,
+  });
+
+  function changeSortMode(next: PresetSortMode) {
+    sortMode = next;
+    sortDirection = defaultSortDirection(next);
+  }
+
+  function toggleSortDirection() {
+    sortDirection = sortDirection === "asc" ? "desc" : "asc";
+  }
+
+  const visiblePresets = $derived(
+    sortPresets(filterPresets(savedPresets, searchQuery, activeFilters), sortMode, sortDirection),
+  );
+  const groupedPresets = $derived(groupPresets(visiblePresets, groupMode));
+  const indexById = $derived(
+    new Map(savedPresets.map((preset, index) => [preset.id, rowIndex[index] ?? "00"])),
+  );
   let restoreInputRef = $state<HTMLInputElement | null>(null);
   let dropdownRef: HTMLDivElement | null = null;
   let triggerRef = $state<HTMLButtonElement | null>(null);
@@ -345,16 +391,116 @@
               </button>
             </div>
           </div>
-          {#each savedPresets as preset, index (preset.id)}
+          <div class="preset-menu-search">
+            <input
+              class="ctl menu-search-input"
+              type="search"
+              placeholder="Search name, artist, instrument, model..."
+              aria-label="Search presets"
+              data-testid="preset-search"
+              bind:value={searchQuery}
+            />
+            <select
+              class="ctl menu-sort"
+              aria-label="Sort presets"
+              data-testid="preset-sort"
+              value={sortMode}
+              onchange={(event) =>
+                changeSortMode((event.currentTarget as HTMLSelectElement).value as PresetSortMode)}
+            >
+              {#each Object.entries(PRESET_SORT_LABELS) as [value, label] (value)}
+                <option {value}>{label}</option>
+              {/each}
+            </select>
+            <button
+              type="button"
+              class="ctl menu-direction"
+              data-testid="preset-sort-direction"
+              aria-label={sortDirection === "asc" ? "Sort descending" : "Sort ascending"}
+              title={sortDirection === "asc" ? "Ascending" : "Descending"}
+              onclick={toggleSortDirection}
+            >
+              {sortDirection === "asc" ? "↑" : "↓"}
+            </button>
+            <select
+              class="ctl menu-sort"
+              aria-label="Group presets"
+              data-testid="preset-group-by"
+              bind:value={groupMode}
+            >
+              {#each Object.entries(PRESET_GROUP_LABELS) as [value, label] (value)}
+                <option {value}>{label}</option>
+              {/each}
+            </select>
+          </div>
+
+          <div class="preset-menu-filters">
+            <select
+              class="ctl menu-filter"
+              aria-label="Filter by artist"
+              data-testid="filter-artist"
+              bind:value={artistFilter}
+            >
+              <option value="">All artists</option>
+              {#each facets.artists as artist (artist)}
+                <option value={artist}>{artist}</option>
+              {/each}
+            </select>
+            <select
+              class="ctl menu-filter"
+              aria-label="Filter by instrument"
+              data-testid="filter-instrument"
+              bind:value={instrumentFilter}
+            >
+              <option value="">All instruments</option>
+              {#each facets.instruments as instrument (instrument)}
+                <option value={instrument}>{instrument}</option>
+              {/each}
+            </select>
+            <select
+              class="ctl menu-filter"
+              aria-label="Filter by model"
+              data-testid="filter-model"
+              bind:value={modelFilter}
+            >
+              <option value="">All models</option>
+              {#each facets.models as model (model)}
+                <option value={model}>{model}</option>
+              {/each}
+            </select>
+          </div>
+          {#snippet presetRow(preset: SavedPreset)}
+            {@const meta = preset.meta ?? parsePresetName(preset.name)}
             <div
               class="preset-menu-row"
               data-testid="preset-row"
               class:selected={selectedPresetId === preset.id}
               data-preset-id={preset.id}
             >
-              <span class="preset-index num">{rowIndex[index]}</span>
-              <span class="preset-name">{preset.name}</span>
+              <span class="preset-index num">{indexById.get(preset.id) ?? "00"}</span>
+              <span class="preset-name" title={preset.name}>
+                <span class="preset-title">{meta.song || preset.name}</span>
+                {#if meta.artist || meta.instrument || meta.aiModel}
+                  <span class="preset-meta" data-testid="preset-meta">
+                    {[meta.artist, meta.instrument, meta.aiModel].filter(Boolean).join(" · ")}
+                  </span>
+                {/if}
+              </span>
               <div class="preset-actions">
+                <button
+                  type="button"
+                  class="preset-action"
+                  disabled={disableActions}
+                  aria-label={`Rename ${preset.name}`}
+                  title="Rename this preset"
+                  onkeydown={handleMenuKeydown}
+                  onclick={() => {
+                    closeMenu(false);
+                    onRenamePreset(preset.id);
+                  }}
+                >
+                  RENAME
+                </button>
                 <button
                   type="button"
                   class="preset-action"
@@ -393,10 +539,31 @@
                 </button>
               </div>
             </div>
-          {:else}
-            <p class="empty-preset-list">No saved presets yet.</p>
-          {/each}
+          {/snippet}
 
+          {#if visiblePresets.length === 0}
+            {#if savedPresets.length === 0}
+              <p class="empty-preset-list">No saved presets yet.</p>
+            {:else}
+              <p class="empty-preset-list" data-testid="preset-no-match">
+                No preset matches “{searchQuery}”.
+              </p>
+            {/if}
+          {:else if groupMode === "none"}
+            {#each visiblePresets as preset (preset.id)}
+              {@render presetRow(preset)}
+            {/each}
+          {:else}
+            {#each groupedPresets as group (group.title)}
+              <div class="preset-group-head" data-testid="preset-group">
+                <span>{group.title}</span>
+                <span class="num">{String(group.presets.length).padStart(2, "0")}</span>
+              </div>
+              {#each group.presets as preset (preset.id)}
+                {@render presetRow(preset)}
+              {/each}
+            {/each}
+          {/if}
           <button
             type="button"
             class="preset-new"
@@ -852,6 +1019,78 @@
     .lib-btn--reset {
       margin-left: 0;
     }
+  }
+  .preset-menu-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line-soft);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--panel);
+  }
+  .menu-search-input {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 140px;
+    height: 26px;
+    font-size: 11px;
+  }
+  .menu-sort {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 96px;
+    height: 26px;
+    font-size: 10px;
+  }
+  .preset-title {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .preset-menu-filters {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line-soft);
+    position: sticky;
+    top: 38px;
+    z-index: 1;
+    background: var(--panel);
+  }
+  .menu-filter {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    height: 26px;
+    font-size: 10px;
+  }
+  .menu-direction {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .preset-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px 4px;
+    border-top: 1px solid var(--line-soft);
+    background: var(--panel-lo);
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-3);
   }
   .preset-new {
     display: flex;

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   getTauriCalls,
   installTauriMock,
@@ -6,6 +6,31 @@ import {
   mockUpdateAvailable,
   stallOllamaGenerate,
 } from "./tauriMock";
+
+/** Saves through the patch bar, confirming the name dialog when it appears. */
+async function clickSave(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  const dialog = page.getByTestId("preset-name-dialog");
+  if (await dialog.isVisible().catch(() => false)) {
+    await page.getByTestId("name-confirm").click();
+    await expect(dialog).toBeHidden();
+  }
+}
+
+/** Points the AI loader at the local mock provider so generation is enabled. */
+async function seedOllamaSettings(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mg30_ai_settings",
+      JSON.stringify({
+        provider: "ollama",
+        geminiApiKey: "",
+        geminiModel: "gemini-2.5-flash",
+        ollamaModel: "mg30-ai",
+      }),
+    );
+  });
+}
 
 test.beforeEach(async ({ page }) => {
   await installTauriMock(page);
@@ -93,7 +118,7 @@ test("previews presets without live CC, then loads and groups slider undo", asyn
   };
   await page.getByTestId("patch-json").fill(JSON.stringify(testConfig));
   await page.getByPlaceholder("Preset name...").fill("Preview test");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
   await page.getByTestId("preset-trigger").click();
   const presetRow = page.getByTestId("preset-row").filter({ hasText: "Preview test" });
   await expect(presetRow).toBeVisible();
@@ -303,7 +328,7 @@ test("stays usable when the pedal is not connected", async ({ page }) => {
   // …while local editing and the preset library keep working.
   await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
   await page.getByPlaceholder("Preset name...").fill("Offline patch");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
   await page.getByTestId("preset-trigger").click();
   await expect(page.getByTestId("preset-row").filter({ hasText: "Offline patch" })).toBeVisible();
 });
@@ -332,7 +357,7 @@ test("requires confirmation before deleting a saved preset", async ({ page }) =>
 
   await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
   await page.getByPlaceholder("Preset name...").fill("Guarded preset");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
   await page.getByTestId("preset-trigger").click();
 
   const row = page.getByTestId("preset-row").filter({ hasText: "Guarded preset" });
@@ -352,7 +377,7 @@ test("refuses to overwrite another preset by name", async ({ page }) => {
 
   await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
   await page.getByPlaceholder("Preset name...").fill("Taken name");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
 
   // Start a second preset, then try to rename it onto the first one's name.
   await page.getByTestId("preset-trigger").click();
@@ -361,11 +386,11 @@ test("refuses to overwrite another preset by name", async ({ page }) => {
     .getByTestId("patch-json")
     .fill(JSON.stringify({ ...offlineConfig, amp: { name: "starlift" } }));
   await page.getByPlaceholder("Preset name...").fill("Other patch");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
   await expect(page.getByTestId("preset-trigger")).toContainText("Other patch");
 
   await page.getByPlaceholder("Preset name...").fill("Taken name");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
 
   await expect(page.getByTestId("activity-notice")).toContainText("already exists");
 });
@@ -449,7 +474,7 @@ test("stores the library in the native file and reloads it from there", async ({
 
   await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
   await page.getByPlaceholder("Preset name...").fill("Durable patch");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
   await expect(page.getByTestId("activity-notice")).toContainText('Saved "Durable patch"');
 
   const stored = await page.evaluate(() => localStorage.getItem("__e2e_preset_library_file"));
@@ -523,7 +548,7 @@ test("backs up the library and restores a backup file", async ({ page }) => {
 
   await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
   await page.getByPlaceholder("Preset name...").fill("Backed up patch");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
   await expect(page.getByTestId("activity-notice")).toContainText("Backed up patch");
 
   await page.getByTestId("preset-trigger").click();
@@ -707,7 +732,7 @@ test("returns to the JSON loader with the AI patch loaded", async ({ page }) => 
     .poll(async () => JSON.parse(await editor.inputValue()).wah?.name ?? "none")
     .toBe("none");
   // The patch bar follows the generated preset, not the earlier selection.
-  await expect(page.getByTestId("preset-trigger")).toContainText("Test Song");
+  await expect(page.getByTestId("preset-trigger")).toContainText("Test Song_Guitar_mg30-ai");
   // And the pedal is already running it, so live CC must be on.
   await expect(page.getByTestId("live-state")).toContainText("LIVE CC ENABLED");
 });
@@ -737,7 +762,7 @@ test("creates a preset from the patch menu and follows it in the bar", async ({ 
   // A fresh preset starts unnamed, ready to be typed.
   await expect(page.getByLabel("Preset name")).toHaveValue("");
   await page.getByLabel("Preset name").fill("Brand new patch");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
 
   // The bar follows the save instead of staying on "Default preset".
   await expect(page.getByTestId("preset-trigger")).toContainText("Brand new patch");
@@ -750,12 +775,12 @@ test("renames the selected preset without creating another one", async ({ page }
   await page.getByTestId("preset-trigger").click();
   await page.getByTestId("preset-new").click();
   await page.getByLabel("Preset name").fill("First name");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
   await expect(page.getByTestId("preset-trigger")).toContainText("First name");
 
   // Rename it in place.
   await page.getByLabel("Preset name").fill("Second name");
-  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  await clickSave(page);
   await expect(page.getByTestId("preset-trigger")).toContainText("Second name");
 
   await page.getByTestId("preset-trigger").click();
@@ -880,4 +905,209 @@ test("supports DeepSeek as a provider with its own key", async ({ page }) => {
   });
   expect(deepseekCall?.payload?.thinking).toBe("off");
   expect(deepseekCall?.payload?.model).toBe("deepseek-flash");
+});
+
+/** Saves a preset through the name dialog with explicit structured fields. */
+async function saveNamedPreset(
+  page: Page,
+  fields: { artist?: string; song: string; instrument?: string; model?: string },
+): Promise<void> {
+  await page.getByRole("button", { name: "SAVE", exact: true }).click();
+  const dialog = page.getByTestId("preset-name-dialog");
+  await expect(dialog).toBeVisible();
+  if (fields.artist !== undefined) await page.getByTestId("name-artist").fill(fields.artist);
+  await page.getByTestId("name-song").fill(fields.song);
+  if (fields.instrument !== undefined) {
+    await page.getByTestId("name-instrument").fill(fields.instrument);
+  }
+  if (fields.model !== undefined) await page.getByTestId("name-aiModel").fill(fields.model);
+  await page.getByTestId("name-confirm").click();
+  await expect(dialog).toBeHidden();
+}
+
+test("builds preset names from artist, song, instrument and model", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
+
+  await saveNamedPreset(page, {
+    artist: "Zed",
+    song: "Later",
+    instrument: "Bass",
+    model: "deepseek-flash",
+  });
+
+  await expect(page.getByTestId("name-preview")).toHaveCount(0);
+  await expect(page.getByTestId("preset-trigger")).toContainText("Zed_Later_Bass_deepseek-flash");
+
+  // The row shows the structured fields, and renaming keeps a single entry.
+  await page.getByTestId("preset-trigger").click();
+  const row = page.getByTestId("preset-row").filter({ hasText: "Later" });
+  const meta = row.getByTestId("preset-meta");
+  await expect(meta).toContainText("Zed");
+  await expect(meta).toContainText("Bass");
+  await expect(meta).toContainText("deepseek-flash");
+
+  await row.getByRole("button", { name: /Rename/ }).click();
+  await page.getByTestId("name-song").fill("Sooner");
+  await page.getByTestId("name-confirm").click();
+  await expect(page.getByTestId("preset-trigger")).toContainText("Zed_Sooner_Bass");
+
+  await page.getByTestId("preset-trigger").click();
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Sooner" })).toHaveCount(1);
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Later" })).toHaveCount(0);
+});
+
+test("searches and sorts the preset list", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
+  await saveNamedPreset(page, { artist: "Alpha", song: "First", instrument: "Guitar" });
+
+  // Start a new preset, otherwise SAVE would revise the selected one.
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-new").click();
+  await page.getByTestId("patch-json").fill(JSON.stringify({ ...offlineConfig, wah: {} }));
+  await saveNamedPreset(page, { artist: "Zulu", song: "Second", instrument: "Bass" });
+
+  await page.getByTestId("preset-trigger").click();
+
+  const search = page.getByTestId("preset-search");
+  await search.fill("zulu");
+  await expect(page.getByTestId("preset-row")).toHaveCount(2); // default + match
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Zulu" })).toHaveCount(1);
+
+  await search.fill("guitar");
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Alpha" })).toHaveCount(1);
+
+  await search.fill("nothing-matches");
+  await expect(page.getByTestId("preset-no-match")).toContainText("No preset matches");
+
+  await search.fill("");
+  await page.getByTestId("preset-sort").selectOption("artist");
+  const names = await page
+    .getByTestId("preset-row")
+    .evaluateAll((rows) => rows.map((row) => row.textContent ?? ""));
+  expect(names[1]).toContain("Alpha");
+  expect(names[2]).toContain("Zulu");
+});
+
+test("keeps AI notes beside the patch and lets the user edit them", async ({ page }) => {
+  await seedOllamaSettings(page);
+  await page.goto("/ai-loader");
+  await page.getByLabel("Song Name *").fill("Notes Song");
+  await page.getByLabel("Instrument Name *").fill("Guitar");
+  await page.getByRole("button", { name: "GENERATE & LOAD TO DEVICE" }).click();
+  await expect(page).toHaveURL(/\/ai-info$/, { timeout: 20_000 });
+
+  await page.goto("/");
+  await page.getByTestId("tab-notes").click();
+  await expect(page.getByTestId("notes-view")).toContainText("Generated E2E details");
+
+  await page.getByTestId("notes-edit-toggle").click();
+  await page.getByTestId("notes-textarea").fill("## My notes\n\nKeep the delay short.");
+  await page.getByTestId("notes-edit-toggle").click();
+  await expect(page.getByTestId("notes-view")).toContainText("Keep the delay short");
+
+  // Notes stay out of the patch definition.
+  await page.getByTestId("tab-patch").click();
+  await expect(page.getByTestId("patch-json")).not.toContainText("additionalInfo");
+});
+
+test("offers artist and instrument suggestions from saved presets", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
+  await saveNamedPreset(page, { artist: "Alpha", song: "First", instrument: "Baritone" });
+
+  await page.goto("/ai-loader");
+  await expect(page.locator("#artist")).toHaveAttribute("list", "artist-suggestions");
+  await expect(page.locator("#instrument")).toHaveAttribute("list", "instrument-suggestions");
+});
+
+test("groups presets by artist, instrument or model", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
+  await saveNamedPreset(page, { artist: "Alpha", song: "First", instrument: "Guitar" });
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-new").click();
+  await page.getByTestId("patch-json").fill(JSON.stringify({ ...offlineConfig, wah: {} }));
+  await saveNamedPreset(page, { artist: "Zulu", song: "Second", instrument: "Bass" });
+
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-group-by").selectOption("artist");
+
+  const groups = page.getByTestId("preset-group");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.first()).toContainText("Alpha");
+  await expect(groups.last()).toContainText("Zulu");
+
+  await page.getByTestId("preset-group-by").selectOption("instrument");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.first()).toContainText("Bass");
+});
+
+test("toggles sort direction and filters by artist, instrument or model", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
+  await saveNamedPreset(page, {
+    artist: "Alpha",
+    song: "First",
+    instrument: "Guitar",
+    model: "gemini",
+  });
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-new").click();
+  await page.getByTestId("patch-json").fill(JSON.stringify({ ...offlineConfig, wah: {} }));
+  await saveNamedPreset(page, {
+    artist: "Zulu",
+    song: "Second",
+    instrument: "Bass",
+    model: "deepseek",
+  });
+
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-sort").selectOption("song");
+
+  const firstRow = page.getByTestId("preset-row").nth(1);
+  await expect(firstRow).toContainText("First");
+  await page.getByTestId("preset-sort-direction").click();
+  await expect(page.getByTestId("preset-row").nth(1)).toContainText("Second");
+  await page.getByTestId("preset-sort-direction").click();
+  await expect(page.getByTestId("preset-row").nth(1)).toContainText("First");
+
+  await page.getByTestId("filter-artist").selectOption("Zulu");
+  await expect(page.getByTestId("preset-row")).toHaveCount(2); // default + Zulu
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Second" })).toHaveCount(1);
+  await page.getByTestId("filter-artist").selectOption("");
+
+  await page.getByTestId("filter-instrument").selectOption("Guitar");
+  await expect(page.getByTestId("preset-row").filter({ hasText: "First" })).toHaveCount(1);
+
+  await page.getByTestId("filter-instrument").selectOption("");
+  await page.getByTestId("filter-model").selectOption("deepseek");
+  await expect(page.getByTestId("preset-row").filter({ hasText: "Second" })).toHaveCount(1);
+  await expect(page.getByTestId("preset-row").filter({ hasText: "First" })).toHaveCount(0);
+});
+
+test("sorts by song independently of the artist-first name", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByTestId("patch-json").fill(JSON.stringify(offlineConfig));
+  await saveNamedPreset(page, { artist: "Zulu", song: "Apple", instrument: "Guitar" });
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-new").click();
+  await page.getByTestId("patch-json").fill(JSON.stringify({ ...offlineConfig, wah: {} }));
+  await saveNamedPreset(page, { artist: "Alpha", song: "Zebra", instrument: "Guitar" });
+
+  await page.getByTestId("preset-trigger").click();
+  await page.getByTestId("preset-sort").selectOption("song");
+  await expect(page.getByTestId("preset-row").nth(1)).toContainText("Apple");
+
+  await page.getByTestId("preset-sort-direction").click();
+  await expect(page.getByTestId("preset-row").nth(1)).toContainText("Zebra");
+
+  // Artist order is the opposite, which is why the two sorts are separate.
+  await page.getByTestId("preset-sort").selectOption("artist");
+  await expect(page.getByTestId("preset-row").nth(1)).toContainText("Zebra");
 });

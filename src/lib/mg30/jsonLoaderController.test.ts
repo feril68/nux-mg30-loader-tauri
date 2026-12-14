@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     activeConfig: null as object | null,
     activePresetName: "Current",
     activeConfigUpdatedAt: 0,
+    activeAdditionalInfo: "",
+    setActiveAdditionalInfo: vi.fn(),
     appState: "ready",
     isConnected: true,
     liveCCEnabled: true,
@@ -52,6 +54,7 @@ vi.mock("$lib/mg30/midiInput", () => ({
 }));
 vi.mock("$lib/ai/storage", () => ({
   loadGeneratedJsonOutput: mocks.loadGeneratedJsonOutput,
+  loadAdditionalInfo: () => "",
   saveAdditionalInfo: mocks.saveAdditionalInfo,
   saveGeneratedJsonOutput: mocks.saveGeneratedJsonOutput,
 }));
@@ -366,7 +369,15 @@ describe("JSON loader controller", () => {
   });
 
   it("restores a newer draft with its own baseline and preset name", async () => {
-    const draftJson = JSON.stringify({ ...DEFAULT_MG30_CONFIG, presetName: "Draft" }, null, 4);
+    const draftJson = JSON.stringify(
+      {
+        ...DEFAULT_MG30_CONFIG,
+        amp: { name: "brit800", parameter: { gain: 40 } },
+        presetName: "Draft",
+      },
+      null,
+      4,
+    );
     mocks.loadEditorDraft.mockReturnValue({
       json: draftJson,
       baseline: JSON.stringify(DEFAULT_MG30_CONFIG, null, 4),
@@ -377,7 +388,10 @@ describe("JSON loader controller", () => {
 
     const controller = new JsonLoaderController();
 
-    expect(controller.jsonText).toBe(draftJson);
+    // `presetName` belongs to the preset, not the patch definition, so it is
+    // stripped on load, while the draft itself still wins.
+    expect(controller.jsonText).toContain("brit800");
+    expect(controller.jsonText).not.toContain("presetName");
     expect(presetLibrary.presetNameInput).toBe("Draft tone");
     expect(controller.isModifiedFromBaseline).toBe(true);
 

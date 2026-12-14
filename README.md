@@ -188,6 +188,23 @@ Open **AI SETTINGS** on the AI Loader page and choose a provider:
   Remote APIs and local models can be compared on the same brief: the tone-safety
   report shows how many values each model needed repaired.
 
+## Preset names and the patch list
+
+New presets are named `Artist - Song - Instrument - Model` (for example
+`Metallica - One - Guitar - deepseek-flash`). The AI Loader composes that name
+from the brief plus the model that answered; the JSON Loader asks for the four
+fields when a name does not follow the convention yet, and each row in the patch
+list has **RENAME** to fix an older, free-form name.
+
+The four fields are stored with the preset, so the patch list can:
+
+- **search** by name, artist, instrument or model (the box at the top of the list),
+- **sort** by recent, name or artist.
+
+AI notes are not part of the patch. They are stored beside the preset and shown
+on the editor's **NOTES** tab, where they render as markdown and can be edited;
+the patch JSON stays a pure tone definition.
+
 ## Where your patches live
 
 The preset library is a JSON file in the app's data directory

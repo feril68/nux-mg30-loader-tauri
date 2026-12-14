@@ -28,6 +28,9 @@ import {
   savePatchToCurrentPreset,
 } from "$lib/mg30/devicePresets";
 import { resolveModelSelection } from "$lib/mg30/midiMapping";
+import { splitPatchDocument, stripAdditionalInfo } from "$lib/mg30/patchDocument";
+import { loadAdditionalInfo } from "$lib/ai/storage";
+import { composePresetName, followsNameConvention, type PresetMeta } from "$lib/mg30/presetLibrary";
 import { analyzePreset, applySafety, describeChanges } from "$lib/ai/presetSafety";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 
@@ -90,6 +93,7 @@ export class JsonLoaderController {
   private lastPersistedJson: string | null = this.initial.json;
   private lastPersistedName: string | null = this.initial.presetName;
   private lastPersistedPresetId: string | null = this.initial.presetId;
+  private lastPersistedNotes: string | null = this.initial.notes;
   private pendingDraft: Omit<EditorDraft, "savedAt"> | null = null;
   private draftTimer: ReturnType<typeof setTimeout> | null = null;
   private deviceSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
@@ -102,10 +106,14 @@ export class JsonLoaderController {
     if (this.initial.presetName) {
       presetLibrary.presetNameInput = this.initial.presetName;
     }
+    if (this.initial.notes) {
+      mg30Store.setActiveAdditionalInfo(this.initial.notes);
+    }
     // Treat the resolved starting point as already persisted, so an untouched
     // editor does not rewrite the draft on every mount.
     this.lastPersistedName = presetLibrary.presetNameInput;
     this.lastPersistedPresetId = presetLibrary.selectedPresetId;
+    this.lastPersistedNotes = mg30Store.activeAdditionalInfo;
   }
 
   get jsonText() {
@@ -115,6 +123,16 @@ export class JsonLoaderController {
   set jsonText(value: string) {
     this.history.value = value;
     mg30Store.liveCCEnabled = false;
+  }
+
+  /** Markdown notes for the active patch; they live beside the JSON, not inside it. */
+  get notes() {
+    return mg30Store.activeAdditionalInfo;
+  }
+
+  set notes(value: string) {
+    mg30Store.setActiveAdditionalInfo(value);
+    this.persistDraft();
   }
 
   isModifiedFromBaseline = $derived(this.history.isModifiedFromBaseline);
@@ -346,11 +364,13 @@ export class JsonLoaderController {
     const json = this.jsonText;
     const presetName = presetLibrary.presetNameInput;
     const presetId = presetLibrary.selectedPresetId;
+    const notes = mg30Store.activeAdditionalInfo;
 
     if (
       json === this.lastPersistedJson &&
       presetName === this.lastPersistedName &&
-      presetId === this.lastPersistedPresetId
+      presetId === this.lastPersistedPresetId &&
+      notes === this.lastPersistedNotes
     ) {
       return;
     }
@@ -360,6 +380,7 @@ export class JsonLoaderController {
       baseline: this.history.baseline,
       presetId,
       presetName,
+      notes,
     };
 
     if (this.draftTimer !== null) return;
@@ -381,6 +402,7 @@ export class JsonLoaderController {
       this.lastPersistedJson = draft.json;
       this.lastPersistedName = draft.presetName;
       this.lastPersistedPresetId = draft.presetId;
+      this.lastPersistedNotes = draft.notes ?? "";
     }
   }
 
@@ -414,18 +436,30 @@ export class JsonLoaderController {
     baseline: string;
     presetId: string;
     presetName: string;
+    notes: string;
   } {
     const draft = loadEditorDraft();
     if (draft && draft.savedAt > mg30Store.activeConfigUpdatedAt) {
+      // Older drafts kept the AI notes inside the JSON: pull them out.
+      const parts = splitPatchDocument(draft.json);
       return {
-        json: draft.json,
-        baseline: draft.baseline,
+        json: parts.json,
+        baseline: splitPatchDocument(draft.baseline).json,
         presetId: draft.presetId,
         presetName: draft.presetName,
+        notes: draft.notes || parts.notes || loadAdditionalInfo(),
       };
     }
     const json = this.resolveInitialJsonText();
-    return { json, baseline: json, presetId: "", presetName: "" };
+    const parts = splitPatchDocument(json);
+    return {
+      json: parts.json,
+      baseline: parts.json,
+      presetId: "",
+      presetName: "",
+      // Notes carried inside an older document become the editor's notes.
+      notes: mg30Store.activeAdditionalInfo || parts.notes || loadAdditionalInfo(),
+    };
   }
 
   // --- Undo / Redo / Baseline ---
@@ -629,9 +663,15 @@ export class JsonLoaderController {
   private prepareSelection() {
     const selection = presetLibrary.selection;
     if (!selection) return null;
+    const { config, notes } = stripAdditionalInfo(selection.config);
     presetLibrary.presetNameInput = selection.name;
-    this.setNewPresetBaseline(JSON.stringify(selection.config, null, 4));
-    mg30Store.setActivePreset(selection.config, selection.name);
+    this.setNewPresetBaseline(JSON.stringify(config, null, 4));
+    mg30Store.setActivePreset(
+      config,
+      selection.name,
+      "external",
+      selection.additionalInfo ?? notes,
+    );
     return selection;
   }
 
@@ -655,14 +695,20 @@ export class JsonLoaderController {
     });
   }
 
-  async saveCurrentPreset() {
+  /** True when the name still has to be set through the name dialog. */
+  needsNameSetup = $derived(!followsNameConvention(presetLibrary.presetNameInput));
+
+  async saveCurrentPreset(meta?: PresetMeta) {
+    if (meta) {
+      presetLibrary.presetNameInput = composePresetName(meta);
+    }
     const config = this.warningState.parsedConfig;
     if (!config) {
       mg30Store.notify("warning", "Fix JSON errors before saving the preset");
       return;
     }
 
-    const result = await presetLibrary.savePreset(config);
+    const result = await presetLibrary.savePreset(config, this.notes);
     if (!result.ok) {
       mg30Store.notify(
         "warning",

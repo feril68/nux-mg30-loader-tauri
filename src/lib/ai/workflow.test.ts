@@ -124,7 +124,7 @@ describe("AI generation workflow", () => {
       params.settings,
     );
     expect(mocks.persistGeneratedPatch).toHaveBeenCalledWith(
-      "Artist - Song (Guitar)",
+      "Artist_Song_Guitar_local",
       expect.objectContaining({ config: DEFAULT_MG30_CONFIG }),
     );
     expect(result).toMatchObject({

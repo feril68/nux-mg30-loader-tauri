@@ -3,6 +3,7 @@ import type { AISettings } from "$lib/ai/storage";
 import type { ActivityMessage } from "$lib/mg30/activity";
 import { MG30_MESSAGES } from "$lib/mg30/constants";
 import { mg30Store } from "$lib/mg30/mg30State.svelte";
+import { composePresetName } from "$lib/mg30/presetLibrary";
 import type { SavedPreset } from "$lib/mg30/presetLibrary";
 import type { MG30FullConfig } from "$lib/mg30/types/mg30";
 import { loadGeneratedPatch, persistGeneratedPatch } from "$lib/ai/patchLifecycle";
@@ -82,16 +83,32 @@ function getOllamaActions() {
   return useOllama();
 }
 
+/** The model as it appears in a preset name, e.g. `deepseek-flash`. */
+function modelLabel(settings: AISettings): string {
+  if (settings.provider === "gemini") return settings.geminiModel.trim() || "gemini";
+  if (settings.provider === "deepseek") return settings.deepseekModel?.trim() || "deepseek";
+  return settings.ollamaModel.trim() || "ollama";
+}
+
+/**
+ * Preset names follow `Artist - Song - Instrument - Model`, which is what makes
+ * the patch list searchable and sortable by artist.
+ */
 function buildAutoTitle(
   mode: LoaderMode,
   createInput: CreateToneInput,
   refineInput: RefinePatchInput,
+  settings: AISettings,
 ): string {
   if (mode === "refine") {
-    return `${refineInput.basePresetLabel} (Refined)`;
+    return composePresetName({ song: `${refineInput.basePresetLabel} (Refined)` });
   }
-  const artistPrefix = createInput.artistName.trim() ? `${createInput.artistName.trim()} - ` : "";
-  return `${artistPrefix}${createInput.songName.trim()} (${createInput.instrumentName.trim()})`;
+  return composePresetName({
+    artist: createInput.artistName,
+    song: createInput.songName,
+    instrument: createInput.instrumentName,
+    aiModel: modelLabel(settings),
+  });
 }
 
 export function appendQuickTweak(existingPrompt: string, tweak: string): string {
@@ -194,7 +211,7 @@ export async function runAiGenerateAndLoadWorkflow(
     });
     const safeConfig = safety.config;
 
-    const autoTitle = buildAutoTitle(mode, createInput, refineInput);
+    const autoTitle = buildAutoTitle(mode, createInput, refineInput, settings);
     const persisted = await persistGeneratedPatch(autoTitle, { ...generated, config: safeConfig });
 
     if (operation.cancelled) return { ok: false };

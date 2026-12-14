@@ -39,6 +39,8 @@ class MG30Store {
   activePresetName = $state<string>("starlift-clean");
   /** When a patch was pushed in from outside the editor (preset, AI, device). */
   activeConfigUpdatedAt = $state<number>(0);
+  /** Markdown notes for the active patch, kept out of the patch JSON. */
+  activeAdditionalInfo = $state<string>("");
 
   isConnected = $derived(this.connection === "connected");
 
@@ -102,14 +104,23 @@ class MG30Store {
     return true;
   }
 
+  setActiveAdditionalInfo(info: string) {
+    this.activeAdditionalInfo = info;
+  }
+
   setActivePreset(
     config: MG30FullConfig,
     name?: string,
     source: "external" | "editor" = "external",
+    additionalInfo?: string,
   ) {
     this.activeConfig = JSON.parse(JSON.stringify(config)) as MG30FullConfig;
     if (name !== undefined && name.trim()) {
       this.activePresetName = name.trim();
+    }
+    // Notes travel with the patch but never inside its JSON definition.
+    if (additionalInfo !== undefined) {
+      this.activeAdditionalInfo = additionalInfo;
     }
     if (source === "external") {
       this.markExternalConfigUpdate();

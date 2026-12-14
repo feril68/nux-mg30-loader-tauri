@@ -1,11 +1,14 @@
 import { presetRepository } from "$lib/mg30/presetRepository.svelte";
 import {
   type LibraryMergeResult,
+  type PresetMeta,
   type SavedPreset,
   MAX_LIBRARY_PRESETS,
   exportLibraryAsJsonFile,
   exportPresetAsJsonFile,
+  composePresetName,
   findPresetByName,
+  parsePresetName,
   mergeLibraries,
   normalisePresetName,
   parseImportedPresetFile,
@@ -21,6 +24,8 @@ export interface PresetSelection {
   id: string;
   name: string;
   config: MG30FullConfig;
+  /** Markdown notes stored beside the preset. */
+  additionalInfo?: string;
 }
 
 export type SavePresetResult =
@@ -62,7 +67,14 @@ export class PresetLibraryStore {
       };
     }
     const preset = this.findById(this.selectedPresetId);
-    return preset ? { id: preset.id, name: preset.name, config: preset.config } : null;
+    return preset
+      ? {
+          id: preset.id,
+          name: preset.name,
+          config: preset.config,
+          additionalInfo: preset.additionalInfo,
+        }
+      : null;
   }
 
   async mount(): Promise<void> {
@@ -92,7 +104,7 @@ export class PresetLibraryStore {
    * refused so a stray rename cannot silently replace a saved patch; updating
    * the preset that is currently selected is allowed.
    */
-  async savePreset(config: MG30FullConfig): Promise<SavePresetResult> {
+  async savePreset(config: MG30FullConfig, notes?: string): Promise<SavePresetResult> {
     const rawName = this.presetNameInput.trim();
     const name = normalisePresetName(rawName);
 
@@ -112,7 +124,11 @@ export class PresetLibraryStore {
 
     this.presetNameInput = name;
     const report = await presetRepository.persist(
-      upsertPreset(this.savedPresets, name, config, undefined, selected?.id),
+      upsertPreset(this.savedPresets, name, config, {
+        targetId: selected?.id,
+        additionalInfo: notes,
+        meta: parsePresetName(name),
+      }),
     );
 
     // Follow the save: the patch bar must show the preset that was just written,
@@ -123,6 +139,36 @@ export class PresetLibraryStore {
     }
 
     return report.ok ? { ok: true, name } : { ok: true, name, warning: report.message };
+  }
+
+  /** Renames a preset from structured fields, keeping its id and selection. */
+  async renamePreset(
+    id: string,
+    meta: PresetMeta,
+  ): Promise<
+    { ok: true; name: string } | { ok: false; reason: "name-taken"; existingName: string }
+  > {
+    const preset = this.findById(id);
+    if (!preset) return { ok: false, reason: "name-taken", existingName: "" };
+
+    const name = composePresetName(meta);
+    const clash = this.findByName(name);
+    if (clash && clash.id !== id) {
+      return { ok: false, reason: "name-taken", existingName: clash.name };
+    }
+
+    await presetRepository.persist(
+      upsertPreset(this.savedPresets, name, preset.config, {
+        additionalInfo: preset.additionalInfo,
+        targetId: id,
+        meta,
+      }),
+    );
+
+    if (this.selectedPresetId === id) {
+      this.presetNameInput = name;
+    }
+    return { ok: true, name };
   }
 
   /** Clears the selection so the next SAVE creates a preset instead of revising one. */

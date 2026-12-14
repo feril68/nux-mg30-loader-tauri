@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     appState: "ready" as "ready" | "loading",
     loadPresetToDevice: vi.fn(),
     markExternalConfigUpdate: vi.fn(),
+    setActiveAdditionalInfo: vi.fn(),
     notify: vi.fn(),
   },
   saveAdditionalInfo: vi.fn(),
@@ -55,10 +56,9 @@ describe("AI patch lifecycle", () => {
       additionalInfo: "  AI notes  ",
     });
 
-    expect(JSON.parse(result.formattedJson)).toMatchObject({
-      ...DEFAULT_MG30_CONFIG,
-      additionalInfo: "AI notes",
-    });
+    // The patch definition must not carry the notes any more.
+    expect(JSON.parse(result.formattedJson)).toEqual(DEFAULT_MG30_CONFIG);
+    expect(result.formattedJson).not.toContain("additionalInfo");
     expect(mocks.saveAdditionalInfo).toHaveBeenCalledWith("AI notes");
     expect(mocks.saveGeneratedJsonOutput).toHaveBeenCalledWith(result.formattedJson);
     expect(mocks.repository.persist).toHaveBeenCalledWith([

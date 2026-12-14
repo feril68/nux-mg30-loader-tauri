@@ -9,7 +9,7 @@
   import RefinePatchForm from "$lib/components/RefinePatchForm.svelte";
   import { mg30Store } from "$lib/mg30/mg30State.svelte";
   import { presetRepository } from "$lib/mg30/presetRepository.svelte";
-  import type { SavedPreset } from "$lib/mg30/presetLibrary";
+  import { parsePresetName, type SavedPreset } from "$lib/mg30/presetLibrary";
   import { parseCleanMG30Config } from "$lib/mg30/mg30JsonValidation";
   import type { MG30FullConfig } from "$lib/mg30/types/mg30";
   import {
@@ -38,6 +38,22 @@
   let additionalInfo = $state("");
 
   let savedPresets = $state<SavedPreset[]>([]);
+
+  function uniqueValues(values: string[]): string[] {
+    const trimmed = values.map((value) => value.trim()).filter(Boolean);
+    return [...new Set(trimmed)].sort((a, b) => a.localeCompare(b));
+  }
+
+  const artistSuggestions = $derived(
+    uniqueValues(
+      savedPresets.map((preset) => (preset.meta ?? parsePresetName(preset.name)).artist),
+    ),
+  );
+  const instrumentSuggestions = $derived(
+    uniqueValues(
+      savedPresets.map((preset) => (preset.meta ?? parsePresetName(preset.name)).instrument),
+    ),
+  );
   let selectedBasePresetId = $state("__last__");
   let baseConfigJson = $state("");
   let basePresetLabel = $state("Last Generated Patch");
@@ -269,7 +285,14 @@
         </div>
         <div class="card-body">
           {#if mode === "create"}
-            <NewToneForm bind:songName bind:artistName bind:instrumentName bind:additionalInfo />
+            <NewToneForm
+              bind:songName
+              bind:artistName
+              bind:instrumentName
+              bind:additionalInfo
+              {artistSuggestions}
+              {instrumentSuggestions}
+            />
           {:else}
             <RefinePatchForm
               {savedPresets}
